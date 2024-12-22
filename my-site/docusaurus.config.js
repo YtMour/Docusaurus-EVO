@@ -12,7 +12,7 @@ import {themes as prismThemes} from 'prism-react-renderer';
 const config = {
   title: 'EVO Docs',
   tagline: 'EVO 战绩记录器 × EVO CUP 社区 · 文档中心',
-  favicon: 'img/evo-logo.png',
+  favicon: 'img/evo-logo.png?v=2',
 
   // Future flags, see https://docusaurus.io/docs/api/docusaurus-config#future
   future: {
@@ -101,6 +101,14 @@ const config = {
         darkTheme: prismThemes.dracula,
       },
     }),
+
+  // 钉死 favicon：绝对路径 + version 破缓存，覆盖 i18n 的 locale 前缀行为，
+  // 所有页面（含 /zh-Hans/）统一用 /img/ 下的 EVO 图标，不再回退浏览器缓存的默认恐龙
+  headTags: [
+    { tagName: "link", attributes: { rel: "icon", type: "image/png", href: "/img/evo-logo.png?v=2" } },
+    { tagName: "link", attributes: { rel: "shortcut icon", href: "/favicon.ico?v=2" } },
+    { tagName: "link", attributes: { rel: "apple-touch-icon", href: "/img/evo-logo.png?v=2" } },
+  ],
 };
 
 export default config;

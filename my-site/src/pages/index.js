@@ -8,7 +8,6 @@ import Link from '@docusaurus/Link';
 export default function Home() {
   return (
     <Layout
-      title="文档中心"
       description="EVO 战绩记录器与 EVO CUP 社区项目的文档中心">
       <main>
         {/* ===== K 平面：Hero ===== */}
