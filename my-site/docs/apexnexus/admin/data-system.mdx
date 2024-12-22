@@ -1,0 +1,166 @@
+---
+title: 审计、备份与系统设置
+sidebar_position: 4
+---
+
+# 审计、备份与系统设置
+
+系统组的四个页面：审计日志、判罚记录、数据备份、设计设置与站点设置。它们共同回答一个问题——**这台机器上发生过什么，以及能不能退回去**。
+
+## 审计日志
+
+`audit_logs` 表是管理员关键操作的流水：谁、在什么时候、对什么东西、做了什么。
+
+```
+AuditLog{id, actorId, actorName, action, targetType, targetId, summary}
+```
+
+页面在「系统 → 审计日志」，描述就是「记录资讯、赛事、报名、用户角色与站点设置的管理操作，只读」，带按操作人筛选。
+
+端点：
+
+| 方法 | 路径 | 权限 |
+| --- | --- | --- |
+| GET | `/api/admin/audit?limit=&offset=` | staff，倒序全量 |
+| GET | `/api/admin/audit/filtered?actor=&action=&targetType=&from=&to=&limit=&offset=` | `audit.read` |
+| GET | `/api/admin/audit/summary` | staff，审计概览 |
+| GET | `/api/admin/audit/export.csv?...` | `audit.export`，`text/csv`，过滤参数与 `filtered` 一致 |
+
+过滤参数：
+
+| 参数 | 说明 |
+| --- | --- |
+| `actor` | 操作人 |
+| `action` | 支持逗号多选，也支持 `news.*` 这类前缀匹配 |
+| `targetType` | 目标类型 |
+| `from` / `to` | RFC3339；`from` 晚于 `to` 返回 400 |
+| `limit` / `offset` | 分页 |
+
+回包 `{items, total, limit, offset}`，`total` 是「同一 where 下的总数」而不是本页条数。
+
+导出上限 **20000 行**（审计导出全量、赛果与 ELO 台账、用户成绩、反馈四份都有上限）。被截断时额外写响应头 `X-Audit-Export-Truncated: 1`——悄悄只导前 2 万行、看的人以为导全了才是真问题。
+
+### 审计动作全表
+
+`RecordAudit` 在 service 层调用，全量取值：
+
+| 前缀 | 动作 |
+| --- | --- |
+| `user.*` | `user.create`、`user.update`、`user.delete` |
+| `user_permissions.*` | `permission.set`、`permission.reset`、`user_permissions.set`、`user_permissions.reset` |
+| `team.*` | `team.create`、`team.update`、`team.delete`、`team.dissolve`、`team.invite`、`team.leave`、`team.suspend`、`team.resume`、`team.admin_update` |
+| `tournament.*` | `tournament.create`、`tournament.update`、`tournament.delete`、`tournament.clone`、`tournament.room_code`、`tournament.roster_publish`、`tournament.landing_reset` |
+| `registration.*` | `registration.action`、`registration.bulk_action` |
+| `match.*` | `match.result.zero`、`match.results.import`、`match_result.update` |
+| `news.*` / `announcement.*` | `news.create`、`news.update`、`news.delete` / `announcement.create`、`announcement.update`、`announcement.delete` |
+| `hall.*` / `drop.*` | `hall.delete`、`drop.reset`、`organizer.drop.reset` |
+| `elo.*` | `elo.import`、`elo.undo`、`elo.adjust`、`elo.adjust_undo`、`elo.bind`、`elo.claim` |
+| `penalty.*` / `appeal.*` | `penalty.revoke`、`appeal.create`、`appeal.review` |
+| `player.*` | `player.verify` |
+| `chat.*` | `chat.message.delete`、`chat.mute`、`chat.unmute`、`chat.blocklist.add`、`chat.blocklist.remove`、`chat.report`、`chat.report.handle` |
+| `feedback.*` | `feedback.status`、`feedback.reply` |
+| `role.*` / `permission.*` | `role.create`、`role.update`、`role.delete`、`permission.update`、`permission.bulk`、`permission.reset` |
+| `application.*` / `organizer.*` | `application.review`、`application.delete`、`organizer.tournament.create`、`organizer.tournament.update` |
+| `settings.*` / `backup.*` / `upload.*` | `settings.update`、`settings.theme`、`backup.restore`、`upload.create` |
+| `admin.*` | `admin.bulk_delete`、`admin.bulk_revoke`、`admin.bulk_approve` |
+| 定时任务 | `backup.auto`（自动备份，`summary` 形如「2026-12-20 · 23 表 · 15430 行」） |
+
+自动备份也写进同一张表，所以备份任务断没断在审计里一眼能看出来。
+
+## 数据备份
+
+页面在「系统 → 数据备份」，权限 `backup.read`（恢复需要 `backup.restore`）。
+
+```
+GET  /api/admin/backup                     全站快照 {version, exportedAt, tables}
+GET  /api/admin/backup?tables=teams,users  只导这两张表（顶层平铺的裁剪快照）
+GET  /api/admin/backup?limit=100           已落盘快照清单（文件时间 + 每份实际行数）
+GET  /api/admin/backup/estimate            逐表行数与体积估算（导出前先看导了多少）
+POST /api/admin/restore                    单事务 merge，只补缺失；dryRun 只报差异
+```
+
+为什么裁剪快照的表数组直接放顶层、不再包一层 `tables`：一是前端与 curl 都少剥一层，二是文件本身就是「这是一份裁剪快照」的说明。整库导出保持 `{version, exportedAt, tables}` 不变。
+
+`tables` 是白名单语义（空 = 全站），优先于 `?tables=` 之外的任何参数；只导报名或成员却没带父表时整份 409，因为恢复出来会是孤儿行。
+
+自动备份设置（`settings.manage`）：
+
+| 键 | 值域 | 说明 |
+| --- | --- | --- |
+| `backupDaily` | bool | 每日自动备份开关，改完即时保存 |
+| `backupKeep` | 1–30 天 | 保留天数，前端在后端还没下发时按 7 天展示 |
+
+任务每小时检查一次，当天已有备份就跳过（一天一份）。写 `uploads/backup/YYYY-MM-DD.json`，用原子 rename 避免读到半份。
+
+恢复语义：单事务 merge，只补缺失，v2 备份的用户带密码哈希，旧 v1 备份回落随机密码；ELO 历史与大厅 / 埋点不进备份——它们是事实流水，重放会搞乱「谁撤了什么」。
+
+## 系统设置
+
+`/admin/settings` 两块：
+
+| 块 | 内容 |
+| --- | --- |
+| 自动备份 | `backupDaily` 开关 + `backupKeep` 天数，即时保存 |
+| 运行环境 | 只读：前端版本 `v{APP_VERSION}`、API 地址、外观说明（后台固定深色） |
+
+站点设置存在 `settings` 表（`key` 主键 + `value` ≤4096 + `updatedBy`），读写同一把键 `settings.manage`，无权限时页面只读、不把 403 抛成红屏。
+
+## 设计设置
+
+`/admin/design`，权限 `theme.manage`（维护员默认拿不到）：
+
+| 面板 | 内容 |
+| --- | --- |
+| 默认主题 | 首访用户看到哪套皮肤：`apex` ALGS 全球系列 / `ember` 余烬缎带 / `evo` EVO 三平面 |
+| 主题 × 角色矩阵 | 每套皮肤对哪些角色可见，越权的皮肤会从切换器里被弹走 |
+| EVO 分站 | 域名清单与 `lock` 开关，决定哪些域名首开即 EVO |
+
+三套皮肤在前端是 `ALL_SKINS` 全量表，切换器渲染的是按站点过滤后的 `SKINS`——全量表保留是因为「校验本地存储」必须认得出每一套皮肤：EVO 分站上的老用户可能存的是 `apex`，不能把他的选择当成脏数据丢掉。
+
+域名命中且 `lock = true` 时切换器只剩 `evo`；`lock = false` 时域名只当首开默认，用户能自己切回去。规则是「域名和主题必须是同一套品牌」，否则用户切回 `apex` 后，地址栏是分站域名、界面却是主站皮肤，截图和分享出去全是错位的。
+
+前端 `isEvoHost()` 只看后台配置的域名清单，不再写死正则；改动写审计 `settings.theme`。
+
+## 站点分析
+
+`/admin/analytics`，权限 `analytics.read`，描述是「流量趋势、热门页面、来源分布与转化漏斗；反馈收件箱已拆到独立页」。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/api/analytics/track` | 前端 PV 上报，登录可选，60/min |
+| GET | `/api/admin/analytics?days=14` | 汇总报表；总览页的流量卡也读它 |
+
+分布四块（页面 / 来源 / 地区 / 设备）都从同一个 `/admin/analytics` 回包里取，缺字段各自落空态，没有额外的明细端点。
+
+报表字段见[内容、日历与社区](/docs/apexnexus/features/community)的站点分析一节。留存清理策略在 `service/analytics_retention.go`；`botCount` 与 `analytics_ip_raw_bot`（migration 0012）用于把爬虫流量摘出去，否则 UV 与留存都被 bot 污染。
+
+## 权限页
+
+`/admin/permissions`，权限 `permissions.manage`：`GET /api/admin/permissions` 返回 `{roles, permissions, matrix}`，按五个分组渲染矩阵，点格子即时 PATCH，点角色名开角色抽屉（`GET /api/admin/roles/:key`）。矩阵页与个人抽屉的口径见[角色与权限](/docs/apexnexus/admin/permissions)。
+
+## 判罚记录页
+
+`/admin/penalties` 挂在系统组而不是社区组：它是「谁被怎么处理过」的时间线，跟审计同属留痕类页面。判罚列表接口只挂 `adminOnly`，页面入口对齐「能读申诉 / 能禁言」这两类实际闸门。
+
+## 备份的恢复演练
+
+上线前至少跑一次：
+
+```bash
+# 1. 导出全站
+curl -s -H "Authorization: Bearer $TOKEN" http://localhost:48880/api/admin/backup -o snapshot.json
+
+# 2. dry run 看会补哪些行
+curl -s -X POST -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  --data-binary @"snapshot.json" \
+  http://localhost:48880/api/admin/restore?dryRun=1
+
+# 3. 真恢复
+curl -s -X POST -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  --data-binary @"snapshot.json" \
+  http://localhost:48880/api/admin/restore
+```
+
+`POST /api/admin/restore` 的 body 上限单独放宽到 20MB（其余路由 1MB），因为整库快照就是大。恢复完成后按敏感文件保管那份 JSON：里面有全部用户的 `passwordHash`。

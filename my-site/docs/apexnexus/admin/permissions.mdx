@@ -1,0 +1,223 @@
+---
+title: 角色与权限
+sidebar_position: 2
+---
+
+# 角色与权限
+
+`backend/internal/service/permission.go` 是「角色 × 权限」矩阵与能力闸门的唯一事实来源。设计取舍：**默认矩阵写在代码里，数据库只存「被改过的格子」**。
+
+理由很具体：
+
+- 不把全矩阵抄进库，升级新增权限键时旧库不会「少一行 → 权限忽然消失」，新键的默认值跟着代码走，运营不需要为每次发版跑数据迁移；
+- 只存覆盖，审计里能直接看出「谁改过哪一格」；
+- 读的时候按 key 合并覆盖，覆盖里出现已下线或手写错的键直接忽略——否则一个脏 key 会永远躺在 map 里。
+
+## 三层闸门
+
+| 层 | 判定处 | 作用 |
+| --- | --- | --- |
+| 路由级 | `/api/admin/*` 组挂 `authRequired` + `adminOnly` | 第一道：非 staff 一律 403 `forbidden` |
+| 后台准入 | `service.RequireAdminAccess`（base ∈ `admin` / `maintainer`） | 自建角色能不能进后台 |
+| 能力级 | `HasPermission(role, key)` + `RequirePermissionForUser` | 每页、每个写操作的实际闸门 |
+
+身份解析每次请求都按 `claims.UserID` 回库取用户，**JWT 里的 `role` 只作记录、不作授权**——改角色不需要等旧 token 过期，改完 JWT claim 也顶不动。
+
+队伍级权限在 service 层用 `isTeamCaptain(team, userID)` 逐方法校验；**队长身份看 `teams.captain_id`**，不是 `team_members.role`（转让队长会同步两处）。
+
+## 五个内置角色
+
+| 角色 | 说明 | 默认能力 |
+| --- | --- | --- |
+| `admin` | 超级管理员 | 全权限 |
+| `maintainer` | 管理维护员 | 24 项，见下方「有意排除」 |
+| `organizer` | 主播 / 爱好者 | `tournaments.create`、`tournaments.update`、`analytics.read`、`casualvotes.manage` |
+| `captain` | 战队队长 | `captain.tournaments.create`、`captain.tournaments.manage`、`casualvotes.manage` |
+| `player` | 玩家 | 空数组 |
+
+`maintainerPermissions` 有意排除的项：备份下载、备份恢复、审计导出、主题、站点设置、权限矩阵、角色管理。它们要么一次动作就能把整库带走，要么能改「谁有什么能力」，要么能改「玩家看到什么」，超出「维护日常内容」的职责边界。
+
+维护员额外保留旧版粗粒度键（`users.manage` / `tournaments.manage` / `teams.manage` / `news.manage` / `chat.manage`）：它们仍是批量操作与历史 handler 的闸门。
+
+队长的两把键由 `applyCaptainGrants` **现场自动授权**（`teams.captain_id` 命中就发），不靠角色矩阵发牌；矩阵里给 `captain` 角色打底只是让权限页那一列不是全灰。
+
+## 权限键目录
+
+分组只影响后台权限页的展示顺序，判定一律按 key，所以分组写错最多是界面难看，不会越权。
+
+### 备份
+
+| 键 | 标签 |
+| --- | --- |
+| `backup.read` | 备份下载 |
+| `backup.restore` | 备份恢复 |
+
+### 审计
+
+| 键 | 标签 |
+| --- | --- |
+| `audit.read` | 审计查看 |
+| `audit.export` | 审计导出 |
+
+### 社区治理
+
+| 键 | 标签 |
+| --- | --- |
+| `feedback.read` | 查看反馈 |
+| `feedback.manage` | 反馈处置 |
+| `appeals.read` | 查看申诉 |
+| `appeals.review` | 申诉复核 |
+| `appeals.manage` | 申诉处置（旧版） |
+| `chat.delete` | 撤回消息 |
+| `chat.manage` | 聊天治理（旧版） |
+| `casualvotes.manage` | 娱乐赛投票管理 |
+
+### 运营
+
+| 键 | 标签 |
+| --- | --- |
+| `users.password` | 修改用户密码 |
+| `users.manage` | 用户管理（旧版） |
+| `teams.members` | 战队成员管理 |
+| `teams.manage` | 战队管理（旧版） |
+| `tournaments.create` | 创建赛事 |
+| `tournaments.update` | 编辑赛事 |
+| `tournaments.delete` | 删除赛事 |
+| `tournaments.manage` | 赛事管理（旧版） |
+| `captain.tournaments.create` | 申办赛事（队长） |
+| `captain.tournaments.manage` | 管理我的赛事（队长） |
+| `registrations.manage` | 报名管理 |
+| `applications.review` | 办赛申请审核 |
+| `elo.manage` | ELO 和赛果导入 |
+| `news.publish` | 发布资讯 |
+| `news.manage` | 资讯管理（旧版） |
+| `announcements.manage` | 公告管理 |
+
+### 站点
+
+| 键 | 标签 |
+| --- | --- |
+| `roles.manage` | 角色管理 |
+| `permissions.manage` | 权限管理 |
+| `theme.manage` | 主题设置 |
+| `settings.manage` | 站点设置 |
+| `analytics.read` | 站点分析 |
+
+`users.password` 与 `users.manage` 分开是有意的：改密码是「拿到这个账号」的能力，批量删用户 / 建账号是管理能力；合在一格里，运营调一次密码就顺带拿到删号权。
+
+`theme.manage` 维护员默认拿不到（在有意排除清单里）：主题决定全站玩家看到什么门面。
+
+## 旧键别名展开
+
+线上 `role_permissions` 已经按旧键写过覆盖（例如某角色被单独打开过 `tournaments.manage`），升级时既不能删掉这些行、也不能让它们失效——所以旧键留在目录里，并单向展开成整族细分键：
+
+| 旧键 | 展开为 |
+| --- | --- |
+| `tournaments.manage` | `tournaments.create`、`tournaments.update`、`tournaments.delete`、`registrations.manage` |
+| `users.manage` | `users.password` |
+| `teams.manage` | `teams.members` |
+| `news.manage` | `news.publish` |
+| `chat.manage` | `chat.delete` |
+| `feedback.manage` | `feedback.read` |
+| `appeals.manage` | `appeals.read`、`appeals.review` |
+
+只做单向展开，不做反向回收：
+
+- 旧键是别名，不是新的真相来源。置 false 只关掉「还按旧键判定的老闸门」，不会把已经给出的细分能力收回去——要收能力请逐格关新键。
+- 反向展开会把只读能力翻译成写权限（只有一个 `feedback.read` 的角色会重新拿到 `feedback.manage`），等于细分之后又漏回一条提权路径。
+
+展开时 `explicit` 记录「被显式改过的键」：显式关掉的细分键不能被旧键的授权强行打开——后台在矩阵里关掉「删除赛事」之后，不能因为同一行还留着旧版 `tournaments.manage` 就又把它点亮。函数幂等，同一份矩阵跑两次结果一样。
+
+## 自建角色
+
+`roles` 表（`model.RoleDefinition`）里除了五个内置行，还有运营自建的角色：
+
+| 字段 | 说明 |
+| --- | --- |
+| `key` | 2–32 位小写字母数字下划线 |
+| `label` | 显示名 ≤32 |
+| `base` | 继承的内置角色（决定进不进后台、能不能用 organizer 路由） |
+| `description` | 说明 ≤160 |
+| `builtin` | 内置标记 |
+| `deletedAt` | 内置角色的墓碑：被删时写这里而不是物理删，否则下次启动补种会把行填回来 |
+
+内置五个角色也从本表起一行（启动时 `EnsureBuiltinRoleRows` 补种），名称 / 继承 / 说明可以在后台改——代码定义退位成「首次种子 + 兜底」。
+
+预置的三个自建角色示例（`service/role_admin.go`）：
+
+| key | 标签 | base | 说明 |
+| --- | --- | --- | --- |
+| `partner` | 合作方 | `maintainer` | 外部合作方：查看站点分析 |
+| `caster` | 主播 | `organizer` | 可创建与编辑自己提交的赛事，并查看站点分析 |
+| `referee` | 裁判 | `organizer` | 可创建与编辑赛事，并处置反馈 |
+
+自建角色的默认值按它的 `base` 取内置角色的默认矩阵，再把角色自己的覆盖叠上去。内置角色不可删；仍有用户时删除返回 409。
+
+| 方法 | 路径 | 权限 |
+| --- | --- | --- |
+| GET | `/api/admin/roles` | staff |
+| POST | `/api/admin/roles` | `roles.manage`，`{key, label, base, description}` |
+| GET | `/api/admin/roles/:key` | staff，权限页角色抽屉的 `RoleDetailView` |
+| PATCH / DELETE | `/api/admin/roles/:key` | `roles.manage` |
+| GET | `/api/admin/role-templates` | staff，新建角色的模板 |
+| PUT | `/api/admin/roles/:key/permissions` | `roles.manage`，整列设置 |
+| DELETE | `/api/admin/roles/:key/permissions` | `roles.manage`，重置整列 |
+
+## 个人权限覆盖
+
+`user_permissions` 表（复合主键 `userId` + `permission`）在角色生效列之上给某个人单独开 / 关几格：
+
+- 形状与 `role_permissions` 同构，**只存被个人改过的格**，不存全矩阵；
+- `user_id REFERENCES users(id) ON DELETE CASCADE`——删用户时个人覆盖随行消失，否则将来重建同 id 账号时旧覆盖会悄悄复活；
+- `effective = 角色层 + 个人覆盖`（`service/user_permissions.go` 的 `PermissionsForUser`）。
+
+还有合成的 `page.*` 键做页面级减权，同表同差集、**默认开放、按人关死**：
+
+| 键 | 标签 | 路径 |
+| --- | --- | --- |
+| `page.admin` | 管理后台入口 | `/admin` |
+| `page.admins` | 管理员页 | `/admin/admins` |
+
+没有个人行时看角色层：角色生效列把 `page.*` 关掉等于整族人都进不去。
+
+| 方法 | 路径 | 权限 |
+| --- | --- | --- |
+| GET | `/api/me/permissions` | 登录，当前角色生效权限键（player 返回空数组） |
+| GET | `/api/admin/permissions` | staff，`{roles, permissions, matrix}` |
+| PATCH | `/api/admin/permissions` | `permissions.manage`，`{role, permission, allowed}`，改一格立即生效（30 秒内缓存失效） |
+| GET / PUT / DELETE | `/api/admin/users/:id/permissions` | `permissions.manage`，读 / 写 / 重置个人覆盖 |
+
+## 默认矩阵速查
+
+| 能力 | admin | maintainer | organizer | captain |
+| --- | --- | --- | --- | --- |
+| 备份下载 / 恢复 | ✅ | — | — | — |
+| 审计查看 | ✅ | ✅ | — | — |
+| 审计导出 | ✅ | — | — | — |
+| 赛事增删改 | ✅ | ✅ | 仅自己名下 | 仅自己名下 |
+| 报名管理 | ✅ | ✅ | — | — |
+| 办赛申请审核 | ✅ | ✅ | — | — |
+| 用户密码 / 战队成员 | ✅ | ✅ | — | — |
+| ELO 导入 | ✅ | ✅ | — | — |
+| 资讯 / 公告 | ✅ | ✅ | — | — |
+| 反馈 / 申诉 / 聊天 | ✅ | ✅ | — | — |
+| 娱乐赛投票管理 | ✅ | ✅ | ✅ | ✅ |
+| 站点分析 | ✅ | ✅ | ✅ | — |
+| 角色 / 权限 / 主题 / 站点设置 | ✅ | — | — | — |
+| 申办与管理我的赛事 | ✅ | ✅ | 由路由放行 | ✅ |
+
+后端闸门在四处强制：备份导出与恢复、审计查看与导出、反馈详情、批量操作，缺权限一律 403「没有该操作权限」。
+
+## 越权实测基线
+
+`docs/PERMISSIONS.md` 是一份只读审计报告（2026-12-11，138 个 API 用例 + 37 个浏览器场景）：
+
+- 11 个 `/api/admin/*` 只读端点 + 8 类写操作，匿名一律 401、`player` / 队长 / 队员一律 403，只有管理员通过；
+- JWT 里手改 `role=admin` 无效——角色判定来自数据库实时查询；
+- 队伍级 12 个用例零穿透：改他人队内角色、踢人、报名、退赛、发入队邀请，非队长全部 403；
+- 观战与参赛互斥双向成立（409），观战房码严格等于「approved 且已解锁且房间码非空」；
+- 公开报名列表的 `contactQq` / `lastRankScreenshotUrl` / `roster` / `seasonBadges` 泄露行为 0。
+
+同一份报告还留下两条体验层结论：**前端不做队长判定**，非队长能打开报名表单、点「退出报名」确认框，走完流程才在最后一步吃 403（权限没错，但白填表）；以及隐私口径的一处不一致（邀请码对全体队员可见，现已随入队邀请制改掉）。
+
+路由表里任何新的写方法，如果既不在「设计上允许匿名」的白名单里（注册、登录、反馈、埋点四条）、又没挂 `authRequired`，`TestEveryWriteRouteRequiresLogin` 直接失败。

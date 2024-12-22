@@ -1,0 +1,168 @@
+---
+title: 内容、日历与社区
+sidebar_position: 6
+---
+
+# 内容、日历与社区
+
+赛事之外的站点内容层：作战资讯、后台公告、作战日历、娱乐赛投票、聊天、反馈中心、通知、工具箱与站点分析。
+
+## 作战资讯
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/news?limit=&tag=` | 公开列表，只返回 `published`；`limit` 默认 10、上限 50 |
+| GET | `/api/news/:slug` | 公开详情；草稿与不存在都按 404 处理 |
+| GET | `/api/admin/news` | 含草稿，`{items, total}` |
+| POST / PATCH / DELETE | `/api/admin/news`、`/news/:id` | 增删改，权限 `news.publish` |
+
+`NewsView`：`id`、`slug`、`title`、`summary`、`body`、`coverUrl`、`tags[]`、`pinned`、`status`、`authorId`、`authorName`、`publishedAt`、`createdAt`、`updatedAt`。
+
+规则：
+
+- `title` 必填 4–80 字符，`body` 必填；`status` 取 `draft` / `published`，默认 `draft`。
+- `slug` 省略时按标题自动生成并保证唯一（标题无 ASCII 时回落为 `news`，冲突自动加后缀）。
+- `status` 切到 `published` 且 `publishedAt` 为空时，服务端自动写入当前时间。
+- `tags` 去空格、去重、排序，最多 8 个、单个最长 24 字符。
+- 排序：`pinned` 为 true 的在前，其次 `publishedAt` 倒序。`total` 是过滤后的全量条数，不受 `limit` 影响。
+- 正文用 `react-markdown` + `remark-gfm` 渲染。
+
+## 后台公告
+
+公告是「发布后全站用户打开网页时弹窗一次」，和资讯是两套东西。
+
+| 字段 | 说明 |
+| --- | --- |
+| `title` / `body` | 标题 ≤160、正文 |
+| `published` | 开关而不是状态机：下架就是改回 false，行留着可再发布 |
+| `audience` | 人群定向：`all` 全站 / `pending` 资料待审核 / `approved` 资料已通过 |
+
+设计取舍：不做已读表——弹窗是否见过记在用户浏览器 `localStorage`（按公告 id）；只弹「最新一条已发布」，历史公告不回溯轰炸；人群按当前登录者的审核状态匹配第一档命中的一档。
+
+| 方法 | 路径 |
+| --- | --- |
+| GET | `/api/me/announcements/active`（挂在 `/me` 组，人群要按登录者过滤） |
+| GET / POST / PATCH / DELETE | `/api/admin/announcements`、`/announcements/:id`，权限 `announcements.manage` |
+
+## 作战日历
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/calendar?from=&to=` | 窗口内赛事节点与「我的计划」 |
+| GET | `/api/calendar.ics?from=&to=` | `text/calendar` 文件，可直接导入系统日历 |
+
+`CalendarEvent`：`id`、`type`（`registration_close` / `start` / `match`）、`title`、`subtitle`、`startsAt`、`endsAt`、`allDay`、`tournamentId`、`tournamentSlug`、`tournamentTitle`、`status`、`format`、`coverUrl`、`myStatus`、`teamName`、`matchNumber`、`mapName`、`roomCodeReady`。
+
+- 未登录也可读公共赛程；登录后额外附带本人报名状态。
+- 窗口默认当前月 ~ 两个月后，最大跨度 120 天。
+- 前端 `features/calendar/`：月视图网格、当日时间线、事件色标、图例、`.ics` 导出。
+
+## 娱乐赛投票
+
+玩家投自己想在哪天、哪个时段打娱乐赛，主办按投票热度开娱乐赛。
+
+| 项 | 规则 |
+| --- | --- |
+| 唯一键 | `userId` + `playDate` + `slot`，重复提交按 upsert 落 `note` 与 `updatedAt` |
+| 时段白名单 | `12:00-14:00`、`14:00-16:00`、`16:00-18:00`、`18:00-20:00`、`20:00-22:00`、`22:00-24:00` |
+| 为什么用白名单 | 后台按档期开赛后要能把同档的票归到一起；自由文本会把「19点 / 19:00 / 晚上七点」拆成三堆 |
+| 状态机 | 没有：开完赛主办删行即可 |
+
+| 方法 | 路径 | 权限 |
+| --- | --- | --- |
+| GET | `/api/casual-votes/summary` | 公开热度表 |
+| POST | `/api/casual-votes` | 登录投票 |
+| GET | `/api/casual-votes/mine` | 登录，我的票 |
+| GET | `/api/admin/casual-votes` | `casualvotes.manage`（投不投票跟登录走，管不管票跟这把键走） |
+| DELETE / POST bulk-delete | `/api/admin/casual-votes/:id`、`/bulk-delete` | 同上 |
+
+## 聊天
+
+三种房间类型——社区赛的场景就三类：**全站大厅**、**某支战队内部**、**某场赛事的参赛/观战群**。私聊需要好友关系与更细的权限，第一版不挖坑。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET / POST | `/api/chat/messages` | 消息列表与发送（`body` ≤300） |
+| DELETE | `/api/chat/messages/:id` | 撤回，权限 `chat.delete` |
+| POST | `/api/chat/messages/:id/report` | 举报 |
+| GET | `/api/chat/state`、`/unread`、`/presence` | 会话状态、未读、在线 |
+| GET | `/api/chat/stream` | SSE 推送 |
+| GET | `/api/admin/chat/messages` | 后台消息检索 |
+| DELETE | `/api/admin/chat/messages/:id` | 后台撤回 |
+| GET / POST / DELETE | `/api/admin/chat/mutes`、`/mutes/:userId` | 禁言 |
+| GET | `/api/admin/chat/moderation-events` | 治理事件流水 |
+| GET / POST / DELETE | `/api/admin/chat/blocklist`、`/blocklist/:id` | 屏蔽词库 |
+| GET | `/api/admin/chat/word-suggestions` | 敏感词建议 |
+| GET / POST | `/api/admin/chat/reports`、`/reports/:id/actions` | 举报账本与处置 |
+
+敏感词与词库种子在 `internal/moderation` 与 `service/chat_lexicon_seed.go` / `chat_blocklist.go`，举报在 `chat_report.go`。
+
+## 反馈中心
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/api/feedback` | 提交，登录可选（支持匿名），`type` ∈ `bug` / `feature` / `cheat` / `other`，`cheat` 时 `target` 必填 |
+| GET | `/api/feedback/:id` | 详情（登录，校验提交人归属） |
+| POST | `/api/feedback/:id/replies` | 提交人补充回复 |
+| GET | `/api/me/feedback/unread` | 角标读未读（水位线） |
+| POST | `/api/me/feedback/seen` | 标记已读 |
+| GET | `/api/admin/feedback?status=&limit=100` | 队列，每条含 `adminNote` |
+| GET | `/api/admin/feedback/:id` | 详情（含提交人 username / email） |
+| PATCH | `/api/admin/feedback/:id` | `{status?, adminNote?}` 至少给一个；`status` ∈ `new` / `triaged` / `resolved`，`adminNote` ≤500，有值才通知提交人 |
+| POST | `/api/admin/feedback/:id/replies` | 运营追问 |
+
+`FeedbackReply` 构成一条时间线：用户补充、运营追问。前台 `/feedback` 页有 FAQ 折叠区与提交流程。
+
+## 通知中心
+
+站内通知：报名 / 递补 / 判负 / 对局结算 / 审核结果 / 要求补充资料等关键节点写给队长与选手的消息。只保留最近记录，不归档。
+
+| 方法 | 路径 |
+| --- | --- |
+| GET | `/api/notifications` |
+| POST | `/api/notifications/read-all` |
+| POST | `/api/notifications/:id/read` |
+
+通知类型带 `registration_*` 前缀的有 `registration_disqualified`、`registration_withdrawn`、`registration_review_approved`、`registration_review_rejected`、`registration_review_info_request`；选手审核的要求补充是 `player_verify_request`；反馈备注是 `feedback_note`。前端铃铛对未知类型原样回显，不会错标。
+
+## 工具箱
+
+`/tools` 是纯前端静态数据页，**不请求任何后端接口**，每个面板挂静态说明避免被误读成官方实时接口：
+
+| 面板 | 内容 |
+| --- | --- |
+| 武器数据库 | 七类武器（突击步枪 / 冲锋枪 / 轻机枪 / 精确射手 / 狙击枪 / 霰弹枪 / 手枪）的伤害、头部伤害、射速、弹匣、S/A/B 评价，可按估算 DPS、单发伤害、射速、弹匣、名称排序 |
+| 画质与配置 | 画质预设与 `videoconfig.txt` 参考模板 |
+| 启动项 | 启动命令行预设与拼装 |
+| 地图与落点提示 | 地图要点 |
+| 服务器区域 | 区域与延迟参考 |
+| 封禁追踪 | 社区封禁公告（静态条目） |
+
+数值只保证「相对关系」靠谱（谁快谁慢、谁吃弹药），绝对值随版本浮动。
+
+## 站点分析
+
+前端 `AnalyticsTracker` 每次路由变化上报 `POST /api/analytics/track`（`{path, referrer?, sessionId?}`，登录可选，60/min 限流），后端采集脱敏 IP、地区码、设备、来源 host、UA。
+
+`/api/admin/analytics?days=14` 的 `AnalyticsSummary`：
+
+| 块 | 字段 |
+| --- | --- |
+| `totals` | `pageviews`、`sessions`、`visitors`、`uniqueVisitors`、`registrations`、`users`、`hallPosts`、`feedback`、`botCount` |
+| `daily` | `[{date, pageviews, sessions, uv}]` |
+| `topPages` / `topReferrers` | `[{path 或 referrer, views}]` |
+| `regions` / `devices` / `referrers` | 按来源类型分组的计数 |
+| `funnel` | `{pageviews, sessions, registrations, rate}` 转化漏斗 |
+| `retention` | `{d1, d7}` 次日与七日留存 |
+| `regionPages` / `regionRetention` | 地区维度的页面与留存 |
+| `ips` | 脱敏 IP 账本 |
+
+数据保留策略在 `service/analytics_retention.go`。
+
+## 分享与 SEO
+
+赛事 / 战队 / 招募 / 资讯一键分享（Web Share API + 复制链接）；每页 title / OG / canonical / JSON-LD；robots 与 sitemap 用 `https://apexnexus.example` 占位，上线前替换为正式域名。
+
+## 站点公开设置
+
+`GET /api/public/settings` 是前端首开就打的公开投影：EVO 域名清单与锁定开关，前端据此决定皮肤——命中 EVO 域名且 `lock=true` 时切换器只剩 EVO 三平面，`lock=false` 时域名只当首开默认。完整说明见[后台数据与系统页](/docs/apexnexus/admin/data-system)。
