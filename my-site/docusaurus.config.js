@@ -12,7 +12,8 @@ import {themes as prismThemes} from 'prism-react-renderer';
 const config = {
   title: 'EVO Docs',
   tagline: 'EVO 战绩记录器 × EVO CUP 社区 · 文档中心',
-  favicon: 'img/evo-logo.png?v=2',
+  // favicon 不用 config 键（会被 i18n 加 locale 前缀，dev 下 /zh-Hans/img/ 落到
+  // SPA fallback 返回 HTML），全部由下方 headTags 的绝对路径接管
 
   // Future flags, see https://docusaurus.io/docs/api/docusaurus-config#future
   future: {
@@ -72,7 +73,7 @@ const config = {
         title: 'EVO DOCS',
         logo: {
           alt: 'EVO Logo',
-          src: 'img/evo-logo.png',
+          src: '/img/evo-logo.png',
         },
         items: [
           {to: '/docs/evo/overview', label: 'EVO 程序', position: 'left'},
