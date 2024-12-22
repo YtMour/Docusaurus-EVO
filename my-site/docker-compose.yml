@@ -3,5 +3,5 @@ services:
     build: .
     container_name: docusaurus-evo
     ports:
-      - "8080:80"
+      - "31001:80"
     restart: unless-stopped

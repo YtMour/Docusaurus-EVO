@@ -1,0 +1,8 @@
+{
+  "navbar.title": {
+    "message": "My Site"
+  },
+  "navbar.item.labelTutorial": {
+    "message": "教程"
+  }
+}

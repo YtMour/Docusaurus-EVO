@@ -1,0 +1,44 @@
+{
+  "theme.NotFound.title": {
+    "message": "页面未找到"
+  },
+  "theme.NotFound.body": {
+    "message": "主导航中没有任何内容与该目标路径匹配。请尝试使用搜索栏，或浏览其他页面。"
+  },
+  "theme.common.editThisPage": {
+    "message": "编辑此页"
+  },
+  "theme.common.headingLink": {
+    "message": "{heading} 的直接链接"
+  },
+  "theme.DocItem.paginationLabel": {
+    "message": "文档页面"
+  },
+  "theme.docs.sidebar.collapseButton.title": {
+    "message": "收起侧边栏"
+  },
+  "theme.docs.sidebar.expandButton.title": {
+    "message": "展开侧边栏"
+  },
+  "theme.docs.sidebar.navAriaLabel": {
+    "message": "文档侧边栏"
+  },
+  "theme.docs.versionBadge.label": {
+    "message": "版本：{versionLabel}"
+  },
+  "theme.docs.versions.unreleasedVersionLabel": {
+    "message": "此站点带有 {versionLabel} 的未发布文档。"
+  },
+  "theme.docs.versions.unmaintainedVersionLabel": {
+    "message": "此站点带有 {versionLabel} 的文档，对应 {versionLink}。"
+  },
+  "theme.docs.versions.latestVersionLinkLabel": {
+    "message": "最新版本"
+  },
+  "theme.docs.versions.latestVersionSuggestionLabel": {
+    "message": "你正在查看过时的文档。最新版本为 {latestVersionLabel}。"
+  },
+  "theme.docs.breadcrumbs.home": {
+    "message": "主页"
+  }
+}

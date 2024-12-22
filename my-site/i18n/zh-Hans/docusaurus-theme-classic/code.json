@@ -1,0 +1,23 @@
+{
+  "theme.CodeBlock.CopyCodeButton": {
+    "message": "复制代码"
+  },
+  "theme.CodeBlock.Copied": {
+    "message": "已复制"
+  },
+  "theme.CodeBlock.wordWrapButton.label": {
+    "message": "自动换行"
+  },
+  "theme.CodeBlock.wordWrapButtonEnabled": {
+    "message": "自动换行：开启"
+  },
+  "theme.CodeBlock.wordWrapButtonDisabled": {
+    "message": "自动换行：关闭"
+  },
+  "theme.CodeBlock.loadMore": {
+    "message": "查看更多"
+  },
+  "theme.AnnouncementBar.closeButtonAriaLabel": {
+    "message": "关闭"
+  }
+}

@@ -1,0 +1,149 @@
+---
+title: Markdown 功能
+sidebar_position: 4
+---
+
+# Markdown 功能
+
+Docusaurus 支持 **[Markdown](https://daringfireball.net/projects/markdown/syntax)** 以及若干 **扩展功能**。
+
+## Front Matter
+
+Markdown 文档顶部有元数据，称为 [Front Matter](https://jekyllrb.com/docs/front-matter/)：
+
+```text title="my-doc.md"
+// highlight-start
+---
+id: my-doc-id
+title: My document title
+description: My document description
+slug: /my-custom-url
+---
+// highlight-end
+
+Markdown content
+```
+
+## 标题
+
+Markdown 标题使用标准的 “#” 语法，会自动加入目录。`#` 的数量对应标题级别。
+
+```md
+## Headings
+
+My text
+```
+
+### 标题 Id
+
+在标题文本后添加 `{/* #my-custom-id */}`，可以指定显式的锚点 id，用于链接跳转。
+
+```md
+### Heading Ids {/_ #my-custom-id _/}
+```
+
+## 链接
+
+支持常规 Markdown 链接，可使用 URL 路径或相对文件路径：
+
+```md
+Let's see how to [Create a page](/create-a-page).
+```
+
+```md
+Let's see how to [Create a page](./create-a-page.mdx).
+```
+
+**效果：** Let's see how to [创建页面](./create-a-page.mdx)。
+
+## 图片
+
+支持常规 Markdown 图片。
+
+可以用绝对路径引用 static 目录中的图片（`static/img/docusaurus.png`）：
+
+```md
+![Docusaurus logo](/img/docusaurus.png)
+```
+
+![Docusaurus logo](/img/docusaurus.png)
+
+也可以引用相对于当前文件的图片。把图片与使用它的 Markdown 文件放在一起时尤其好用：
+
+```md
+![Docusaurus logo](./img/docusaurus.png)
+```
+
+## 代码块
+
+支持带语法高亮的 Markdown 代码块。
+
+````md
+```jsx title="src/components/HelloDocusaurus.js"
+function HelloDocusaurus() {
+  return <h1>Hello, Docusaurus!</h1>;
+}
+```
+````
+
+```jsx title="src/components/HelloDocusaurus.js"
+function HelloDocusaurus() {
+  return <h1>Hello, Docusaurus!</h1>;
+}
+```
+
+## 提示块
+
+Docusaurus 有特殊语法来创建提示块（admonition / callout）：
+
+```md
+:::tip[My tip]
+
+Use this awesome feature option
+
+:::
+
+:::danger[Take care]
+
+This action is dangerous
+
+:::
+```
+
+:::tip[提示]
+
+使用这个很棒的特性选项
+
+:::
+
+:::danger[注意]
+
+这个操作很危险
+
+:::
+
+## MDX 与 React 组件
+
+[MDX](https://mdxjs.com/) 可以让文档更加 **交互式**，并允许在 **Markdown 中使用任意 React 组件**：
+
+```jsx
+export const Highlight = ({children, color}) => (
+  <span
+    style={{
+      backgroundColor: color,
+      borderRadius: '20px',
+      color: '#fff',
+      padding: '10px',
+      cursor: 'pointer',
+    }}
+    onClick={() => {
+      alert(`You clicked the color ${color} with label ${children}`)
+    }}>
+    {children}
+  </span>
+);
+
+This is <Highlight color="#25c2a0">Docusaurus green</Highlight> !
+
+This is <Highlight color="#1877F2">Facebook blue</Highlight> !
+```
