@@ -1,0 +1,9 @@
+{
+  "label": "EVO 战绩记录器",
+  "key": "evo",
+  "position": 2,
+  "link": {
+    "type": "generated-index",
+    "description": "开源、轻量的 Apex 战绩记录器 · 自动记录对局战绩、RP 走势、整局录像与高光剪辑"
+  }
+}

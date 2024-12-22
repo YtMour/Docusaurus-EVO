@@ -1,8 +1,6 @@
 {
   "navbar.title": {
-    "message": "My Site"
-  },
-  "navbar.item.labelTutorial": {
-    "message": "教程"
+    "message": "EVO DOCS",
+    "description": "Title in the navbar"
   }
 }

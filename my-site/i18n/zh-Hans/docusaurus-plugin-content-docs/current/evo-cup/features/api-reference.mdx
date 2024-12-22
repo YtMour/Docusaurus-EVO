@@ -1,0 +1,128 @@
+---
+title: API 面速查
+sidebar_position: 7
+---
+
+# API 面速查
+
+后端 45 个 handler 文件装配在 `backend/internal/httpapi/router.go`，共 256 条路由注册。统一约定：
+
+- 成功回包 `{ "data": ... }`，失败回包 `{ "error": { "code", "message" } }`；
+- 鉴权 `Authorization: Bearer <jwt>`；
+- 公开列表类带 ETag / 304；
+- 所有 `/api/admin/*` 都要 staff 身份，未登录 401、其它角色 403。
+
+## 公开面
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/health` | `{status, time}` |
+| GET | `/api/public/settings` | EVO 域名与锁定开关，前端首开据此决定皮肤 |
+| GET | `/api/tournaments` | 列表，`?status=&kind=&mode=`，排除 draft 与 cancelled |
+| GET | `/api/tournaments/divisions` | 组别汇总 |
+| GET | `/api/tournaments/:id` | 详情（可选登录，带 `myRegistration`） |
+| GET | `/api/tournaments/:id/registrations` | 公开报名列表 |
+| GET | `/api/tournaments/:id/standings` | 积分榜 |
+| GET | `/api/tournaments/:id/matches` | 对局列表 |
+| GET | `/api/tournaments/:id/stream` | **SSE**：`standings` / `tournament` / `registration` / `match` |
+| GET | `/api/tournaments/:id/elo-standings` | 各队上场名单平均 ELO |
+| GET | `/api/tournaments/:id/mercenaries` | 本场租借名单 |
+| GET | `/api/tournaments/:id/landing` | 落点看板 |
+| GET | `/api/tournaments/:id/drop-board` | 跳点板 |
+| GET | `/api/players/:id` | 选手档案 |
+| GET | `/api/players/:id/elo-history` | ELO 走势 |
+| GET | `/api/teams` / `/api/teams/:id` / `/api/teams/:id/record` | 战队名录 / 详情 / 参赛记录 |
+| GET | `/api/teams/:id/mercenaries` | 战队雇佣兵关系 |
+| GET | `/api/invite-codes/:code` | 按邀请码预览战队 |
+| GET | `/api/lft` / `/api/hall` / `/api/hall/:id` | 自由人 / 大厅 / 帖子详情 |
+| GET | `/api/transfers` / `/api/transfers/pool` | 转会大厅 / 选手池 |
+| GET | `/api/mercenary-market` | 雇佣兵市场 |
+| GET | `/api/points/overview` / `standings` / `teams` / `players` | 积分中心 |
+| GET | `/api/news` / `/api/news/:slug` | 资讯 |
+| GET | `/api/calendar` / `/api/calendar.ics` | 日历 / iCalendar |
+| GET | `/api/casual-votes/summary` | 娱乐赛投票热度 |
+| GET | `/api/site-stats` | 站点计数（首页用） |
+| GET | `/api/me/announcements/active` | 当前生效公告（登录） |
+
+## 需登录
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET / PATCH | `/api/auth/me`、`/api/me`、`/api/me/password` | 当前用户、资料修改与改密码 |
+| POST | `/api/uploads?kind=avatar\|team-logo\|news-cover` | 上传，≤2MB |
+| GET | `/api/me/teams` / `permissions` / `notifications` / `unread-count` | 我的战队 / 权限键 / 通知 |
+| GET / POST | `/api/teams` / `/api/teams/:id/invites` / `/api/teams/:id/leave` / `/dissolve` | 建队、邀请、退队、注销 |
+| PATCH / DELETE | `/api/teams/:id/members/:userId` | 队内角色与移除 |
+| GET | `/api/me/team-applications` | 入队申请（历史，接口保留） |
+| POST | `/api/tournaments/:id/register`、`/withdraw`、`/room-code` | 报名、退赛、房间码（`/api/teams/join` 2026-12-15 关闭） |
+| GET / PUT / DELETE | `/api/me/lft` | 我的挂牌 |
+| POST | `/api/lft/invites`、`/api/invites/:id/accept\|decline` | 求组队邀请 |
+| GET / POST | `/api/me/appeals` / `/api/penalties/:id/appeals` / `/api/me/penalties` | 申诉 |
+| POST | `/api/tournaments/:id/spectate`（GET / DELETE 同名） | 观战申请 |
+| POST | `/api/tournaments/:id/landing/pick` / `return` | 选点 / 归队 |
+| GET / POST | `/api/tournaments/:id/drop-board/pick` | 跳点 |
+| POST | `/api/teams/:id/mercenary-loans`、`/mercenary-contracts/:id/accept\|decline\|end` | 雇佣兵 |
+| GET | `/api/me/mercenary-loans` / `mercenary-contracts` / `overstat` / `verify` | 我的租借 / 契约 / Overstat / 资料审核 |
+| POST | `/api/me/overstat` / `DELETE /api/me/overstat/:id` / `POST /api/me/verify` | 绑定与提交审核 |
+| GET / POST | `/api/me/invites` / `/api/me/transfers` / `/api/me/feedback/unread` / `/api/me/feedback/seen` | 收件箱类 |
+| POST | `/api/transfers/offers`、`/api/mercenary-contracts`、`/api/tournament-applications`、`/api/hall`、`/api/casual-votes`、`/api/feedback` | 各类提交 |
+| GET / POST | `/api/chat/messages` / `state` / `unread` / `presence` / `stream` | 聊天 |
+
+## 匿名可写的四条
+
+路由级白名单，被 `TestEveryWriteRouteRequiresLogin` 锁死——新的写方法既不在白名单又没挂 `authRequired` 时测试直接失败：
+
+| 路由 | 保护 |
+| --- | --- |
+| `POST /api/auth/register` | 验证码 + 20/min + 日配额 |
+| `POST /api/auth/login` | 10/min |
+| `POST /api/feedback` | `authOptional` + 10/min |
+| `POST /api/analytics/track` | `authOptional` + 60/min |
+
+## 管理面
+
+按前缀归类，权限键标注在括号里：
+
+| 前缀 | 主要端点 |
+| --- | --- |
+| `admin/stats`、`admin/todos`、`admin/admins` | 看板计数、今日待办、管理员统计（`users.manage` / `roles.manage` + `page.admins`） |
+| `admin/tournaments*` | 建赛、编辑、克隆、删除、队级邀请、公布名单、观战名单、`matches/:id/results.csv`、`results/import`、`matches`、`matches/:id/legends`、`matches/:id/results/:teamId/zero` |
+| `admin/registrations*` | 列表、单条与批量动作、后台添加、`bulk-delete` |
+| `admin/matches*` | 录分、删局 |
+| `admin/teams*` | 列表、代建、改资料、删除、停用恢复（成员管理走公开 `/api/teams/:id/members/:userId`，队长身份即够） |
+| `admin/transfers`、`admin/mercenary-loans` | 转会流水与租借流水（`elo.manage` 同级） |
+| `admin/elo*` | 赛果导入、台账、选手分数、改分、认领、账号 |
+| `admin/player-stats`、`admin/match-results`、`admin/team-stats`、`admin/legend-stats` | 选手成绩、对局成绩、战队聚合、传奇统计 |
+| `admin/uploads/convert` | 上传图转码（运营辅助） |
+| `admin/users*` | 列表、改资料、角色、密码、删除、停用、个人权限、代建 |
+| `admin/roles*`、`admin/role-templates`、`admin/permissions` | 角色 CRUD 与权限矩阵（`permissions.manage` / `roles.manage`） |
+| `admin/player-verifications*` | 选手资料审核队列 |
+| `admin/tournament-applications*` | 办赛申请审核与批量 |
+| `admin/news*`、`admin/announcements*` | 资讯与公告 CRUD（`news.publish` / `announcements.manage`） |
+| `admin/feedback*` | 反馈队列、详情、回复 |
+| `admin/appeals*`、`admin/penalties*`、`admin/bulk-*` | 申诉、判罚、三类批量 |
+| `admin/casual-votes*` | 娱乐赛投票（`casualvotes.manage`） |
+| `admin/chat*` | 消息、禁言、屏蔽词、治理事件；举报账本在 `admin/chat/reports` 与 `/chat/reports/:id/actions` |
+| `admin/audit*` | 审计流水（`/audit`）、过滤检索（`/audit/filtered`）、概览（`/audit/summary`）、CSV 导出（`/audit/export.csv`），`audit.read` / `audit.export` |
+| `admin/analytics` | 报表（`analytics.read`）；埋点上报是公开的 `POST /api/analytics/track` |
+| `admin/backup*`、`admin/restore` | 快照、估算（`/backup/estimate`）、恢复（`backup.read` / `backup.restore`） |
+| `admin/settings*`、`/site/settings` | 自动备份、站点设置、主题设置（`settings.manage` / `theme.manage`） |
+
+## 组织者工作台
+
+`/api/organizer/*` 与 `/api/organizer/tournaments/:id/*`，闸门 `AuthorizeTournamentManage`：staff 放行全部，organizer 只放行 `CreatedBy == 自己` 的赛事。路由只要求登录，归属闸在 service 层。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET / POST / PATCH | `/organizer/tournaments`、`/organizer/tournaments/:id` | 我的赛事 |
+| POST | `/organizer/tournaments/:id/drop-board/reset` | 清空跳点板 |
+| GET | `/organizer/registrations` | 我的报名列表 |
+| POST | `/organizer/tournaments/:id/registrations` | 代一支队报名 |
+| POST | `/organizer/registrations/actions`、`/registrations/:id/actions`、`/registrations/bulk-delete` | 单条 / 批量动作与删除 |
+| GET / POST | `/organizer/tournaments/:id/invites` | 邀请战队 / 看邀请 |
+| POST | `/organizer/tournaments/:id/matches`、`/organizer/matches/:id/results` | 队长通道记分 |
+| POST | `/organizer/tournaments/:id/finish` | 手动收尾 |
+
+## 前端 API 客户端
+
+`frontend/src/lib/api.ts` 是唯一出口，所有页面走它；缓存键集中在 `qk`（`qk.admin(...)` 这类），后台批量操作后按前缀失效（例如 `["drop-board"]`、`["registrations"]`）。类型定义在 `frontend/src/lib/types.ts`，与 Go 的 `*View` 结构一一对应。

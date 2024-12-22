@@ -11,7 +11,7 @@ import {themes as prismThemes} from 'prism-react-renderer';
 /** @type {import('@docusaurus/types').Config} */
 const config = {
   title: 'EVO Docs',
-  tagline: 'EVO 战绩记录器 × ApexNexus 社区赛 · 文档中心',
+  tagline: 'EVO 战绩记录器 × EVO CUP 社区 · 文档中心',
   favicon: 'img/evo-logo.png',
 
   // Future flags, see https://docusaurus.io/docs/api/docusaurus-config#future
@@ -76,13 +76,7 @@ const config = {
         },
         items: [
           {to: '/docs/evo/overview', label: 'EVO 程序', position: 'left'},
-          {to: '/docs/apexnexus/overview', label: 'ApexNexus', position: 'left'},
-          {
-            type: 'docSidebar',
-            sidebarId: 'tutorialSidebar',
-            position: 'left',
-            label: '教程',
-          },
+          {to: '/docs/evo-cup/overview', label: 'EVO CUP 社区', position: 'left'},
           {
             type: 'localeDropdown',
             position: 'right',
@@ -96,8 +90,7 @@ const config = {
             title: '文档',
             items: [
               {label: 'EVO 战绩记录器', to: '/docs/evo/overview'},
-              {label: 'ApexNexus 社区赛', to: '/docs/apexnexus/overview'},
-              {label: '站点教程', to: '/docs/intro'},
+              {label: 'EVO CUP 社区', to: '/docs/evo-cup/overview'},
             ],
           },
         ],

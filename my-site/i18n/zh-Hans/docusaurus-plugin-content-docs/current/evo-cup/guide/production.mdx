@@ -1,0 +1,160 @@
+---
+title: 生产部署与运维
+sidebar_position: 2
+---
+
+# 生产部署与运维
+
+目标是一条命令起全栈（Postgres + Redis + API + nginx），空库只建一个初始管理员、不带任何演示数据。演示与测试环境用环境变量覆盖，不改代码。
+
+## 服务拓扑
+
+```
+浏览器 ──▶ web (nginx :48773)
+             ├── /            静态 SPA（Vite 产物）
+             ├── /api/*       反代 api:8080（运行时解析，非启动时快照）
+             └── /uploads/*   反代 api:8080（生产由 nginx 直接命中）
+                     │
+                     ▼
+              api (Gin :8080)
+                ├──▶ postgres:5432   业务数据 + JSONB
+                ├──▶ redis:6379      名额分配、验证码、热点读缓存
+                └──▶ /app/uploads    命名卷（头像 / 队徽 / 资讯封面 / 备份）
+```
+
+| 容器 | 镜像 | 端口 | 健康检查 |
+| --- | --- | --- | --- |
+| `apexnexus-postgres` | `postgres:16-alpine` | 48532 → 5432 | `pg_isready -U apex -d apexnexus`，5s × 20 |
+| `apexnexus-redis` | `redis:7-alpine`（`--appendonly yes`） | 48379 → 6379 | `redis-cli ping`，5s × 20 |
+| `apexnexus-api` | 由 `./backend` 构建 | 48880 → 8080 | `wget -qO- /api/health`，10s × 12，`start_period 20s` |
+| `apexnexus-web` | 由 `./frontend` 构建 | 48773 → 80 | 无（`depends_on: api healthy`） |
+| `apexnexus-uploads-init` | `alpine:3.20` | — | 一次性，`restart: "no"` |
+
+三个命名卷：`apexnexus-pgdata`、`apexnexus-redisdata`、`apexnexus-uploads`。`api` 与 `web` 都是 `restart: unless-stopped`——进程意外退出（数据库抖动、迁移报错修好后）自动拉起。
+
+## 首次部署
+
+```bash
+cp .env.example .env
+# 至少改这三项，不要用默认值：
+#   JWT_SECRET=<32 字节以上随机串>
+#   BOOTSTRAP_ADMIN_USERNAME / BOOTSTRAP_ADMIN_PASSWORD（首次启动建超管，8 位以上）
+#   CORS_ORIGINS=https://你的域名
+
+docker compose up -d --build
+docker compose ps            # 四个常驻容器都应是 Up / healthy
+curl -s localhost:48880/api/health
+```
+
+`BOOTSTRAP_ADMIN_*` 只在启动时建号：账号已存在则跳过，**不会覆盖密码**。
+
+## 上线检查清单
+
+- [ ] `JWT_SECRET` 已替换为随机长串（启动日志会警告演示值）
+- [ ] `SEED_DEMO=false`
+- [ ] `CAPTCHA_DEV_CODE=` 留空
+- [ ] `RATE_LIMIT_ENABLED=true`
+- [ ] `BOOTSTRAP_ADMIN_PASSWORD` 强密码，登录后在「个人资料」改一次
+- [ ] `docker compose ps` 四个容器 healthy
+- [ ] `curl /api/health`、带验证码注册、后台登录、上传头像各走一遍
+- [ ] 备份任务已挂（`pg_dump` + uploads 卷，或后台自动备份）
+- [ ] sitemap / robots 里的 `https://apexnexus.example` 占位换成正式域名
+
+## HTTPS 与真实 IP
+
+Web 容器里的 nginx 负责 `/api/` 与 `/uploads/` 反代；前面再挂一层 HTTPS 反代时：
+
+1. 把 `TRUSTED_PROXIES` 设成上游网段（默认已含内网段与 Cloudflare 官方回源网段）。
+2. 安全响应头里的 `Strict-Transport-Security` **只在 https 上下文下发**——判定看 `X-Forwarded-Proto`，所以外层反代必须把它传进来，否则 HSTS 永远不出现。
+3. CORS 严格放行 `CORS_ORIGINS` 里的 origin，预检直接 204 不进后续逻辑；`Access-Control-Allow-Headers` 含 `Authorization, Content-Type, Accept, X-Request-ID`。
+
+IP 解析优先级：`Cf-Connecting-Ip` → `X-Forwarded-For`（右往左找第一个落在可信网段的）→ `X-Real-IP` → `RemoteAddr`。可信列表错了，限流与注册日配额就按错误的 IP 计数。
+
+## 请求基线
+
+中间件顺序是安全语义的一部分：
+
+```
+requestID → accessLog → Recovery → hideServer → securityHeaders
+         → cors → bodyLimit(1MB) → rateLimit
+```
+
+| 基线 | 值 |
+| --- | --- |
+| 响应头 | `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy`、`Cross-Origin-Resource-Policy: same-site`、https 下 `Strict-Transport-Security` |
+| 抹除 | `Server` / `X-Powered-By`（写前后各删一次，因为要在 `WriteHeader` 前生效） |
+| 请求体 | JSON 1MB（超限 413）；`POST /api/admin/restore` 单独放宽到 20MB |
+| 请求 ID | `X-Request-ID`，透传入站值或生成，回包与日志都带 |
+| 公开列表缓存 | ETag / 304，配合 Redis + 进程内 L1（TTL 200ms） |
+
+## 备份
+
+三个层次，互相独立：
+
+**1. 后台自动备份**（`settings.manage` 控制）：设置页开启后每小时检查，今天未备份才写 `uploads/backup/YYYY-MM-DD.json`（原子 rename），保留 N 天（1–30），写系统审计 `backup.auto`。
+
+**2. 后台手动备份 / 恢复**：`GET /api/admin/backup`（`backup.read`）导出 JSON，支持 `?tables=` 按表裁剪；`POST /api/admin/restore`（`backup.restore`）单事务 merge，只补缺失，支持 `dryRun` 只报差异。
+
+| 全站备份的 23 个键 | 说明 |
+| --- | --- |
+| `users` `teams` `teamMembers` | 账号（含 `passwordHash`）、战队、成员 |
+| `tournaments` `registrations` `matches` `matchResults` | 赛事、报名、对局与成绩 |
+| `news` `feedback` `penalties` `appeals` `settings` | 内容、反馈、判罚、申诉、站点设置 |
+| `rolePermissions` `roles` | 权限覆盖与角色定义（含自建角色） |
+| `tournamentApplications` `tournamentTeamInvites` | 办赛申请、战队级赛事邀请 |
+| `announcements` `notifications` `auditLogs` | 公告、通知、审计 |
+| `casualVotes` `spectatorApplications` | 娱乐赛投票、观战申请 |
+| `landingPicks` `landingProgress` | 落点与选点进度 |
+
+v2 备份的 `users` 含密码哈希，恢复后可直接登录；旧 v1 备份回落随机密码。按表备份只缩小范围、不放大权限，且只导报名或成员却没带父表时整份 409。ELO 历史与大厅/埋点不进备份——它们是事实流水，重放会搞乱「谁撤了什么」。
+
+**3. 数据库层**：
+
+```bash
+docker compose exec -T postgres pg_dump -U apex apexnexus > backup-$(date +%F).sql
+docker run --rm -v apexnexus_apexnexus-uploads:/data -v "$PWD":/backup alpine tar czf /backup/uploads.tgz -C /data .
+```
+
+按敏感文件保管：整库快照含用户密码哈希。
+
+## 清空数据
+
+**只清业务数据，保留表结构**（重启后 `BOOTSTRAP_ADMIN_*` 会重建初始管理员）：
+
+```bash
+docker compose exec postgres psql -U apex -d apexnexus -c "
+TRUNCATE TABLE penalties, spectator_applications,
+  analytics_events, drop_picks, feedbacks, hall_comments, hall_likes, hall_posts,
+  audit_logs, notifications, match_results, matches, registrations, news_posts,
+  tournaments, team_invites, lft_posts, team_members, teams, users
+RESTART IDENTITY CASCADE;"
+```
+
+**连库一起重置**：
+
+```bash
+docker compose down -v        # 删除 postgres / redis / uploads 三个命名卷
+docker compose up -d --build
+```
+
+## 升级
+
+```bash
+git pull
+docker compose up -d --build
+docker compose restart web     # nginx 缓存过上游 IP 时重启一次
+```
+
+迁移在启动时由 GORM AutoMigrate 加 `backend/migrations/` 里的增量 SQL 承担（0008 性能索引 → 0030 `reveal_lead_hours`），不需要手动跑。上传目录挂命名卷，重建或升级 api 容器都不丢图。
+
+## 可观测性
+
+| 面 | 怎么看 |
+| --- | --- |
+| 容器状态 | `docker compose ps`，api 有 healthcheck |
+| 日志 | `docker compose logs -f api`，每条带 `X-Request-ID`，访问日志脱敏 |
+| 存活 | `curl -s localhost:48880/api/health` → `{"data":{"status":"ok","time":"..."}}` |
+| 后台自检 | `/admin` 总览页的系统健康导轨（API 网关 / PostgreSQL / Redis / SSE 推送） |
+| 流量 | `/admin/analytics`：PV/UV、会话、Top 页面与来源、转化漏斗、地区与设备、D1/D7 留存 |
+
+`docker compose logs api` 是排查起点，`api` 反复重启多半是 `DATABASE_URL` 或 `JWT_SECRET`。

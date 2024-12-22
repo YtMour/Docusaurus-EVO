@@ -1,0 +1,190 @@
+---
+title: 排障与问答
+sidebar_position: 1
+---
+
+# 排障与问答
+
+## 部署与启动
+
+### 整站 /api 全部 502
+
+按顺序查：
+
+1. `docker compose ps` 看 `api` 是否 Up / healthy；
+2. `docker compose logs api --tail 50` 找启动失败原因（数据库连不上 / `JWT_SECRET` / 迁移报错）；
+3. `api` 正常但仍 502：nginx 启动时缓存了旧的容器 IP（api 重建后 IP 会变）。当前版本已改成运行时解析（resolver `127.0.0.11` + 变量 `proxy_pass`），**升级后需重启一次 web**：`docker compose restart web`；
+4. 502 现在会返回 JSON `upstream_unavailable`，前端把这句话直接显示出来。
+
+### 首张头像上传 500
+
+命名卷第一次创建时属主是 `root:root 0755`，而 api 镜像以 uid 10001 运行。`uploads-init` 负责 chown，`api` 用 `service_completed_successfully` 等它。手动起卷时漏了 init 就是这个现象——`docker compose up -d uploads-init` 后重建 api 即可。
+
+### 登录页没有验证码 / 一直「加载失败」
+
+```bash
+curl -s https://你的域名/api/auth/captcha | head -c 120
+```
+
+| 返回 | 原因 |
+| --- | --- |
+| `{"data":{"image":"data:image/svg+xml;base64,...` | 正常 |
+| HTML 或 404 | `/api/` 没反代到后端（静态站只部署了前端） |
+| 429 | 该出口 IP 触发限流（验证码 120/min、注册 20/min）；共享 NAT/CDN 出口时调大或临时 `RATE_LIMIT_ENABLED=false` 验证 |
+
+前端报错文案会直接显示 HTTP 状态与原因。
+
+### 上传 413
+
+反向代理层的 `client_max_body_size`（默认 4m）与 `UPLOAD_MAX_BYTES` 要一起看。JSON body 上限 1MB，`POST /api/admin/restore` 单独放宽到 20MB。
+
+### 注册报「今天注册次数已达上限」
+
+`SIGNUP_DAILY_LIMIT`（默认 10）按客户端 IP 计日。真实 IP 取错时会按代理 IP 计数——检查 `TRUSTED_PROXIES` 是否覆盖了实际入口网段（Cloudflare 场景必须含 CF 官方回源网段，否则 resolver 右往左会停在边缘 IP，同一 PoP 后面的用户互相误伤）。
+
+### 首页还有资讯卡片但点进去空白
+
+已修：首页不再拼写死的示例资讯，空库时显示「暂无资讯」。仍看到旧卡片是浏览器缓存了旧 bundle，强刷即可。
+
+### 后台列表全空
+
+生产是空库（`SEED_DEMO=false`），先建赛事，不要以为坏了。
+
+### 部署后没人能登录后台
+
+`SEED_DEMO=false` 时空库没有任何账号，靠 `BOOTSTRAP_ADMIN_USERNAME` / `EMAIL` / `PASSWORD` 在首次启动建一个。账号已存在则跳过，**不会覆盖密码**——想改密码在个人档案里改。
+
+## 赛事与报名
+
+### 开放报名报 400
+
+离开赛不到 3 小时 10 分（`minStartLead = registrationCloseLead + 10min`）时不让从 draft 切到 registering。要么把开赛时间往后推，要么先删了重建。
+
+### 第 21 支队报名进了候补
+
+这是设计行为：名额满了 `Reserve` 返回 `waitlist` 并带实时位次。有正选退赛或被判罚释放名额时分配器自动递补。想让公开池子少收几支，设 `publicTeamSlots`。
+
+### 队长报名报 403
+
+| 情况 | 原因 |
+| --- | --- |
+| 队伍不满 3 人 | `minMembersToRegister = 3` |
+| 战队被停用 | `status = suspended`，前端优先提示停用 |
+| 没过赛事组审核 | `verifyStatus` 未通过（赛事开了队级审核） |
+| 管理员去报名 | 管理员不是队长；报名/退赛/选点都看 `teams.captain_id`，管理员不旁路 |
+| 单人报名传了 teamId | `entryMode` 非 `teams` 时后端强制 `solo` |
+
+### 房间码 403
+
+三道锁逐条对：报名 `confirmed`（或观战 approved）、开赛 ≤5 分钟（或 `ongoing` / `finished`）、观战者需 approved。不满足时返回的是**明确原因**而不是空字符串，`roomCodeUnlocked` 单独告诉前端到没到解锁时间。
+
+### 名单在公开页看不见
+
+`rosterPublishedAt` 还是 nil：池化报名时公开侧只露「N 队已报名 + 报名平均 ELO」。管理员圈完名单点「公布名单」后写时间戳；撤回公布回到摘要。另有 `revealLeadHours`（建赛默认 24）控制名额数何时公开。
+
+### 改了 `landingMode` 报 409
+
+顺序是报名截止那一刻抽的，抽完再改等于让主办方看着结果换规则。之后只能走「重新抽签」（`POST /api/tournaments/:id/landing/reset`），并且记进审计。
+
+### 选点超时了怎么办
+
+超时标成离开并跳过；回来以后等正在选的队选完就补选。轮到没选累计 3 次（`landingMissLimit`）由系统替它从剩下的点里随机分。宽限窗 = 一个轮次时限 + 15 秒，靠 `landingProgress` 的 `expiredTeam` / `expiredAt` 认领迟到提交。
+
+## ELO 与赛果
+
+### 导完 CSV 积分榜没变
+
+分局 CSV 没给。没有每一局的 Player CSV 时积分榜不更新（只更新 ELO）。有人没打满时必须有；拿不到才传 `assumeFull`。
+
+### 同一份数据导了两次报 409
+
+按 `fingerprint` 判重。要覆盖同一场就在预览里带上 `importId`（重新导入那条已有记录）。
+
+### 有人没对上账号
+
+预览的 `unmatched` 分组列出没对上的编号与原因。三种解法：管理员在预览里直接选账号；选手自己提交 Overstat 绑定申请（最多 3 个，`pending` 等确认）；后台 `POST /api/admin/elo/accounts` 代设。没注册网站的人分数先存在 `overstat_players`，以后绑定就归到账号上。
+
+### 撤销一场比赛后分数乱了
+
+不该乱。选手分数永远是把全部导入与手动改分按时间从头重放的结果（`internal/service/elo_replay.go`），所以补导、重导、撤销前面的比赛都不会弄丢后面的。如果看着不对，检查是不是有人手改了 `users.elo_*` 或 `elo_histories`——这两处不要手改。
+
+### 手动改的分和 ELO 榜不一致
+
+手填成绩（`POST /api/admin/matches/:id/results`）只更新积分榜与玩家 / 战队聚合，**不算 ELO**。要动 ELO 走手动改分（`/api/admin/elo/adjustments`）或 Overstat 导入。
+
+### 网站上没有的赛前训练赛怎么算
+
+不传 `tournamentId`，改传 `{title, playedAt, eloWeight, importId?}`，只算 ELO。
+
+### 撤销导入后冠军没了
+
+正常：撤销会退回 ELO 并清掉它写的积分榜、战绩与冠军。重导一次并勾 `final: true`。
+
+## 权限
+
+### 进了后台但页面是空的
+
+菜单按 `/api/me/permissions` 的权限键显隐，权限没回来的窗口里声明了权限键的条目一律先收起（默认拒绝）。刷新一次仍在，就是矩阵里真没这把键。
+
+### 撤了 `applications.review` 页面还显示
+
+历史上 `nav` 挂的是 `tournaments.manage` 这类粗键，现在每项挂「该页接口实际使用的那把细分键」，菜单显隐与接口闸门同一把锁。还出现就是浏览器缓存了旧 bundle。
+
+### 管理员页点进去黑屏
+
+页面级减权键 `page.admins` 在侧栏收起后，`gate()` 弹回 `lastAllowed`，而 `lastAllowed` 末项正是这页自己——自弹自。`visibleGroups` 现在会先按 `page.*` 过滤掉条目，避免这个环。
+
+### 给了 `tournaments.manage` 但删除赛事还是 403
+
+旧键单向展开成四个细分键，但**显式关掉的细分键优先**：矩阵里单独关掉「删除赛事」后，不能因为同一行还留着旧版 `tournaments.manage` 就又把它点亮。要收能力请逐格关新键。
+
+### 改了角色但没生效
+
+角色判定来自数据库实时查询，JWT 里的 `role` 只作记录。若还是旧的，检查 30 秒权限缓存；或改的是个人覆盖行（`user_permissions`）而不是角色列——个人覆盖叠在角色之上。
+
+### 队长没有「我的赛事」
+
+队长权限是现场授权的：`applyCaptainGrants` 按 `teams.captain_id` 命中才发 `captain.tournaments.*`。角色改成 `captain` 但队里不是队长时，只有矩阵打底的那三把键。
+
+## 前端
+
+### 发版后点路由整页黑
+
+旧 tab 拿着上一版的 chunk 哈希，动态 import 404。`lazyPage` 把失败接住：没刷过就自动刷一次（`sessionStorage` 防循环），刷完拿到的就是新包。真刷不出来才抛给上层的错误边界。
+
+### 皮肤切不过去
+
+三件事同时成立才允许：命中后台域名清单且 `lock=false`（或命中 `lock=true` 的 evo）、皮肤不在后台屏蔽列表、皮肤对当前角色可见。`ALL_SKINS` 保留全量是为了校验本地存储时不把老用户的 `apex` 当脏数据丢掉。
+
+### 明暗 / 语言不跟随
+
+偏好写在浏览器 `localStorage`，手动切换后记住选择；跟随系统只在没手动选过时生效。清掉 `apexnexus.prefs` 即可回到跟随。
+
+## 数据与迁移
+
+### 迁移怎么跑
+
+启动时 GORM AutoMigrate 加 `backend/migrations/` 的增量 SQL（0008 性能索引 → 0030 `reveal_lead_hours`），不需要手动执行。历史列只删不用不丢数据：`division`（0021 被 `minAverageElo` 取代）、`sub`（0018 不分替补）都在迁移里 drop。
+
+### 段位要不要加档
+
+不用迁移。`model.RankTier` 加两个枚举值 + 前端 `lib/ranks.ts` 加两行即可，数据库列是字符串。EA 2026 路线图提到用 Iron 取代 Rookie、在铂金与钻石之间加 Emerald。
+
+### 加一位新传奇
+
+`internal/model/legends.go` 的名单 + `frontend/public/assets/legends/` 的图标一起加，两边同一份顺序（按突击 / 游击 / 侦察 / 支援 / 控制分组）。`Key` 存进 `match_legend_picks.legend`，不能改。
+
+## 验证清单
+
+| 目的 | 命令 |
+| --- | --- |
+| 后端全部单测 | `cd backend && go test ./... -count=1` |
+| 静态检查 | `cd backend && go vet ./...` |
+| 前端类型 + 构建 | `cd frontend && npm run build` |
+| 接口端到端 | `cd frontend && npm run test:api` |
+| 只读冒烟 | `cd frontend && npm run test:smoke` |
+| 浏览器冒烟 | `cd frontend && npm run test:e2e`（需本机 Edge/Chrome） |
+| 安全头 | `curl -si localhost:48880/api/health`，期望 `X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`、`Permissions-Policy`、`Cross-Origin-Resource-Policy`、`X-Request-ID`，且**没有** `Server` |
+| 限流 | 连打 13 次 `POST /api/auth/login`，第 11 次开始 429 |
+
+本地全流程一键跑：`tools/ci-local.ps1`（go vet/test/build + tsc/build + 干净卷 compose 起栈跑 api-e2e）。

@@ -1,0 +1,142 @@
+---
+title: 后台导航与页面
+sidebar_position: 1
+---
+
+# 后台导航与页面
+
+后台是 React 路由 `/admin/*`，与前台共享登录态与设计 token，通过懒加载独立成 chunk，不进入前台首屏包。`RequireAuth` 的判定是 `role` ∈ `admin` / `maintainer`，进不去回首页；进得去之后**每一页看权限键**——`/api/me/permissions` 回包决定菜单显隐与路由守卫。
+
+## 四个分组
+
+侧栏 `NAV_GROUPS` 与路由守卫共用同一份事实源，手输越权 URL 由 `gate()` 弹回 `lastAllowed`。
+
+### 运营
+
+| 路径 | 页面 | 权限键 | 内容 |
+| --- | --- | --- | --- |
+| `/admin` | 总览 | 无（公共页） | KPI 导轨、今日待办、系统健康、Top 赛事、反馈队列、快捷操作 |
+| `/admin/tournaments` | 赛事 | `tournaments.create` / `update` / `delete` / `registrations.manage` 任一 | 建赛、编辑、复制、开放报名、删除、录分入口 |
+| `/admin/tournament-teams` | 赛事战队管理 | `registrations.manage` / `tournaments.manage` | 两个标签：**报名与审核**、**战队名单** |
+| `/admin/player-stats` | 用户成绩管理 | 同上 | 玩家 / 战队 / 对局三视图，批量改 ELO、传奇统计 |
+| `/admin/applications` | 办赛申请 | `applications.review` | 审核队列，通过即自动建 draft 赛事 |
+| `/admin/casual-votes` | 娱乐赛投票 | `casualvotes.manage` | 按档期看票、删票 |
+| `/admin/elo` | ELO 和赛果 | `elo.manage` | 导入赛果 / 已导入的比赛 / 选手分数三个标签 |
+| `/admin/analytics` | 站点分析 | `analytics.read` | 流量趋势、热门页面、来源分布、转化漏斗 |
+
+### 内容
+
+| 路径 | 页面 | 权限键 |
+| --- | --- | --- |
+| `/admin/news` | 资讯 | `news.publish` / `news.manage` |
+| `/admin/announcements` | 公告 | `announcements.manage` |
+
+### 社区
+
+| 路径 | 页面 | 权限键 |
+| --- | --- | --- |
+| `/admin/reviews` | 审核管理 | `users.manage` / `teams.manage` |
+| `/admin/teams` | 战队 | `teams.members` / `teams.manage` |
+| `/admin/chat` | 聊天治理 | `chat.delete` / `chat.manage` |
+| `/admin/users` | 用户 | `users.manage` / `users.password` |
+| `/admin/feedback` | 反馈队列 | `feedback.read` / `feedback.manage` |
+| `/admin/appeals` | 申诉队列 | `appeals.read` / `appeals.review` / `appeals.manage` |
+
+### 系统
+
+| 路径 | 页面 | 权限键 |
+| --- | --- | --- |
+| `/admin/audit` | 审计日志 | `audit.read` |
+| `/admin/penalties` | 判罚记录 | `appeals.read` / `appeals.review` / `appeals.manage` / `chat.delete` |
+| `/admin/backup` | 数据备份 | `backup.read` |
+| `/admin/permissions` | 权限 | `permissions.manage` |
+| `/admin/admins` | 管理员 | `users.manage` / `roles.manage` + 页面键 `page.admins` |
+| `/admin/design` | 设计设置 | `theme.manage` |
+| `/admin/settings` | 设置 | `settings.manage` |
+
+`/admin/*` 的未知子路径统一 `<Navigate to="/admin" replace />`。
+
+## 菜单显隐的三条规则
+
+`visibleGroups` 按这张表过滤：
+
+1. **权限还没回来的窗口**（`perms === null`）：声明了权限键的条目一律先收起（默认拒绝）——撤权的人刷新后不再闪现入口；有权的人等一个来回条目弹出。没挂权限键的条目（总览这类公共页）照常显示。
+2. **页面级减权键**：条目带 `page` 时，`page.*` 键不在权限集合里就不显示。少了这一条，入口还挂着、`gate()` 弹回 `lastAllowed`，而 `lastAllowed` 末项正是这页自己——自弹自就是黑屏。
+3. **`allow` 只是注记**：留在条目上表示「这条入口面向哪些角色」，**不参与判定**。权限键到位后一律按权限键走，自建 staff 角色不再被 `normalizeRole` 落回 `player` 误伤。
+
+权限键的口径是「该页接口实际使用的那把细分键」：菜单显隐与接口闸门同一把锁。历史挂法把 `tournaments.manage` 这类粗键挂在 nav 上，矩阵里撤掉 `applications.review` 后「办赛申请」页照样显示（入口还在、点进去审核才 403）——现在不会再漂。
+
+## 总览页
+
+`/admin` 的内容分五块：
+
+| 块 | 内容 |
+| --- | --- |
+| KPI 导轨 | 注册用户、赛事报名、进行中赛事、待处理反馈，各带环比 delta |
+| 今日待办 | 反馈分诊、报名审核、候补转正、今日排期 |
+| 值班格 | 今日赛事、缺赛果 |
+| 系统健康 | API 网关、PostgreSQL、Redis 缓存、SSE 推送，状态 `ok` / `down` / `bypass` / `standby` |
+| 快捷操作 | 新建资讯、新建赛事、审核申请、审计日志 |
+
+计数来自 `GET /api/admin/stats`：
+
+```
+users, teams, tournaments, registrations, news, ongoing, waitlist,
+recentRegistrations[{teamName, tournamentTitle, status, createdAt}],
+statusBreakdown[{status, count}]
+```
+
+`recentRegistrations` 取最近 8 条报名，`statusBreakdown` 按报名状态分组计数。
+
+## 赛事管理页
+
+列表按 `kind`（官方 / 社区 / 全部）与状态筛选，行操作：前台查看、编辑、赛事战队管理、复制、删除、录分。状态标签：报名中、报名已截止、进行中、已结束、已取消。
+
+四个对话框：
+
+| 对话框 | 作用 |
+| --- | --- |
+| 新建赛事 | 全量字段：来源、模式、地图、名额、门槛、局数、计分、奖励、落点、报名形态 |
+| 编辑赛事 | 同上；开赛后改奖励 409 |
+| 复制赛事 | `{title, startsAt?}`，复制赛制不复制报名与成绩 |
+| 开放报名 | `draft` → `registering`，离开赛不到 3 小时 400 |
+| 删除赛事 | 只有 `draft` / `registering` 可硬删 |
+
+行上的「导入赛果」跳 `/admin/elo?tournament=<id>`，导入页带着这场赛事打开。
+
+## 赛事战队管理
+
+两个标签共用页头的赛事选择器（选择状态走全局存储 + `localStorage`，与用户成绩管理页共享）：
+
+**报名与审核**（`Registrations`）：按赛事查看报名名单，处理违规与退赛，名额自动递补；显示上场名单的平均 ELO；支持过滤、多选批量动作（`/api/admin/registrations/actions`）。
+
+**战队名单**（`TeamManagePanel`）：针对一场赛事手动添加或删除战队。添加走 `POST /api/admin/tournaments/:id/registrations`（运营拍板，不走选手侧报名闸），删除复用 `bulk-delete` 的 `registrations` 资源，与报名管理页同一套名额副作用。添加区与报名列表各自分页（10 条/页）：添加区支持队名过滤、只看可添加、页内多选批量添加（逐条提交、失败汇总进 toast）；报名列表支持过滤、多选批量移出。点队名开战队档案弹窗，队伍数据一次拉全 200 支共用这份映射。
+
+## 审核管理
+
+两个标签，都是「通过 / 拒绝 / 要求补充 + 多选批量」：
+
+| 标签 | 队列 | 接口 |
+| --- | --- | --- |
+| 选手资料 | `verifyStatus = pending` 的账号，看昵称、EA ID、QQ、两张截图 | `/api/admin/player-verifications` |
+| 战队资料 | 队名 / 缩写 / 队徽待审 | 战队审核同一条服务路径 |
+
+批量走同一条服务路径，不另开口径：批量通过 / 批量拒绝 / 批量要求补充 / 批量完成，逐条提交、失败报数。
+
+## 用户与管理员
+
+`/admin/users`：搜索（用户名 / 邮箱 / EA ID）、编辑资料与角色、代建用户、重置密码、停用与恢复、个人权限抽屉。
+
+`/admin/admins`：管理员名单与工作量，页头有「身份等级分（与后端等级闸门同一张表）」，个人权限抽屉能清掉某个人的全部覆盖行回到角色生效列，被单独开关过的页面带标记。
+
+`GET /api/admin/admins/stats` 给统计，`GET /api/admin/admins` 给名单。
+
+## 聊天治理
+
+消息检索、撤回、禁言与解除、屏蔽词库、敏感词建议、举报账本与处置，治理动作都写审计（`chat.message.delete`、`chat.mute`、`chat.unmute`、`chat.blocklist.add`、`chat.blocklist.remove`、`chat.report.handle`）。
+
+## 反馈队列与申诉队列
+
+反馈队列：按状态筛（`new` / `triaged` / `resolved`），详情弹窗看提交人联系方式与截图，写 `adminNote` 推进状态并通知提交人，支持追问与批量删除。
+
+申诉队列：本人或该队队长对未撤销判罚提交申诉，复核通过会**撤销原判罚**；批量通过走 `/api/admin/bulk-approve`。已通过 / 已驳回的再也改不回来。

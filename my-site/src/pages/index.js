@@ -3,13 +3,13 @@ import Link from '@docusaurus/Link';
 
 /**
  * EVO Docs 首页 — Tri-Plane Flat & 0.571 Cut
- * K 平面 hero → W 平面产品卡 → B 平面教程带
+ * K 平面 hero → W 平面产品卡
  */
 export default function Home() {
   return (
     <Layout
       title="文档中心"
-      description="EVO 战绩记录器与 ApexNexus 社区赛项目的文档中心">
+      description="EVO 战绩记录器与 EVO CUP 社区项目的文档中心">
       <main>
         {/* ===== K 平面：Hero ===== */}
         <section className="evo-plane evo-plane-k">
@@ -23,7 +23,7 @@ export default function Home() {
                 height="104"
               />
               <h1 className="evo-brand">EVO DOCS</h1>
-              <p className="evo-tagline">EVO 战绩记录器 × ApexNexus 社区赛</p>
+              <p className="evo-tagline">EVO 战绩记录器 × EVO CUP 社区</p>
               <p className="evo-sub">
                 自动记录对局战绩、RP
                 走势、整局录像与高光剪辑；赛事、战队、选手、比赛与
@@ -35,8 +35,8 @@ export default function Home() {
                 </Link>
                 <Link
                   className="evo-cta evo-cta-ghost"
-                  to="/docs/apexnexus/overview">
-                  ApexNexus 社区赛文档
+                  to="/docs/evo-cup/overview">
+                  EVO CUP 社区文档
                 </Link>
               </div>
             </div>
@@ -63,34 +63,15 @@ export default function Home() {
                 </p>
                 <span className="evo-card-go">进入文档 →</span>
               </a>
-              <a className="evo-card" href="/docs/apexnexus/overview">
+              <a className="evo-card" href="/docs/evo-cup/overview">
                 <span className="evo-card-kicker">02 · 社区赛平台</span>
-                <h2>ApexNexus</h2>
+                <h2>EVO CUP 社区</h2>
                 <p>
-                  EVO
-                  社区赛一体化平台：赛事创建与报名模式、战队与选手名单管理、比赛积分与
+                  EVO 社区赛一体化平台：赛事创建与报名模式、战队与选手名单管理、比赛积分与
                   ELO 结算、段位与传奇数据统计、数据看板与档案，以及角色权限分明的管理后台。
                 </p>
                 <span className="evo-card-go">进入文档 →</span>
               </a>
-            </div>
-          </div>
-        </section>
-
-        {/* ===== B 平面：教程带 ===== */}
-        <section className="evo-plane evo-plane-b">
-          <div className="evo-wrap">
-            <div className="evo-band">
-              <div>
-                <h2>文档站教程</h2>
-                <p>
-                  5
-                  分钟掌握这座文档站的页面构建、侧边栏配置、版本管理与多语言翻译流程。
-                </p>
-              </div>
-              <Link className="evo-cta evo-cta-invert" to="/docs/intro">
-                开始教程
-              </Link>
             </div>
           </div>
         </section>

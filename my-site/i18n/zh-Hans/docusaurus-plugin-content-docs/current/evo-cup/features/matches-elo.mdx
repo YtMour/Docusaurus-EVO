@@ -1,0 +1,196 @@
+---
+title: 比赛、计分与 ELO
+sidebar_position: 4
+---
+
+# 比赛、计分与 ELO
+
+两套并行的算分口径：**ALGS 名次击杀分**算积分榜，**Evo Evaluator v6** 算选手 ELO。数据入口是裁判录分与 Overstat CSV 导入。
+
+## 对局模型
+
+| 模型 | 表 | 说明 |
+| --- | --- | --- |
+| `Match` | `matches` | `matchNumber`（局号）、`mapName`、`status`（`scheduled` / `live` / `completed`）、`startedAt`、`finishedAt` |
+| `MatchResult` | `match_results` | 队级成绩：`teamId` + `matchId` 唯一、`placement`（1–20）、`kills`、`points` |
+| `MatchLegendPick` | `match_legend_picks` | 一局里一位选手用了哪个传奇：`matchId` + `userId` 唯一 |
+
+积分榜是 `match_results.points` 的跨局累加；ELO 榜完全走导入与重放，不读 `match_results`。
+
+## ALGS 计分引擎
+
+`backend/internal/scoring` 是纯函数包，不依赖数据库与网络，用单元测试锁定规则。
+
+**名次分**（`scoring.DefaultRules()`，20 项）：
+
+```
+12 / 9 / 7 / 5 / 4 / 3 / 3 / 2 / 2 / 2 / 1 / 1 / 1 / 1 / 1 / 0 × 5
+```
+
+第 16–20 名 0 分。`Normalize()` 补齐到 20 个名次并过滤负值，保证引擎不会因为脏数据 panic。
+
+**击杀分**：1 击杀 = 1 分，可设 `killsCapPerMatch` 单局上限（0 不封顶）。
+
+**同分顺位**（四级）：总分 → 单局最高分 → 单局最高击杀 → 最近一局排名 → 队名。
+
+**赛点制**（`format = match_point`）：某队在本局**开始前**已达 `matchPointThreshold`（默认 50）且本局吃鸡即夺冠，积分榜冻结（`StandingsView.frozen`、`champion`）。
+
+`customPoints` 允许在后台自定义 20 项名次分表。
+
+## 积分榜视图
+
+`GET /api/tournaments/:id/standings` 返回：
+
+```
+tournamentId, status, format, roundsPlayed, matchPointThreshold,
+totalMatches, frozen, updatedAt, champion, rows[]
+```
+
+每行：`rank`、`teamId`、`name`、`tag`、`logoUrl`、`totalPoints`、`totalKills`、`rounds`、`bestMatchPoints`、`bestMatchKills`、`lastPlacement`、`matchPointEligible`、`champion`、`matches[{matchNumber, mapName, placement, kills, points}]`。
+
+## 录分
+
+三条录分路径，都落到 `match_results` 并触发 SSE 广播：
+
+| 路径 | 端点 | 说明 |
+| --- | --- | --- |
+| 手动填 | `POST /api/admin/matches/:id/results` | `{results: [{teamId, placement, kills}]}`，整局替换。**只更新积分榜，不算 ELO** |
+| CSV 导出 | `GET /api/admin/tournaments/:id/matches/:matchId/results.csv` | 表头 `teamId,teamName,placement,kills`；无结果时导出录入模板 |
+| CSV 导入 | `POST /api/admin/tournaments/:id/matches/:matchId/results/import` | `{csv}` → `StandingsView`；整局替换，任一行非法 400 带行号 |
+| 判负置零 | `POST /api/admin/matches/:id/results/:teamId/zero` | 删除该队该局成绩，写审计 `match.result.zero` |
+| 建局 / 删局 | `POST /api/admin/tournaments/:id/matches`、`DELETE /api/admin/matches/:id` | 建局只传 `mapName` |
+| 传奇记录 | `GET /api/admin/matches/:id/legends` | 本局每位选手用的传奇 |
+
+录分面板在赛事列表行的「录分」与后台「用户成绩管理 → 对局」标签：行内改名次（1–20，同局唯一）与击杀（0–99），积分按赛事计分规则重算，积分榜与玩家 / 战队聚合自动刷新。
+
+## 实时推送
+
+`GET /api/tournaments/:id/stream` 是 SSE，四种事件：
+
+| event | 时机 |
+| --- | --- |
+| `standings` | 录分后积分榜变化 |
+| `tournament` | 赛事状态 / 名额变化 |
+| `registration` | 报名、候补、递补、判罚 |
+| `match` | 对局创建与成绩提交 |
+
+裁判录分后所有前端积分榜免刷新更新。前端 hook 是 `features/tournament/useTournamentStream.ts`。
+
+## ELO：Evo Evaluator v6.0.1
+
+代码在 `internal/scoring/evaluator.go`，规则文档在 `design/Evo_Evaluator_v6.0.1/docs/Evo_Evaluator评分规则.md`，参考实现是同目录的 `code/elo_model.py`（赛果图 `graphics/` 用的就是那份 Python，两边算出来的分必须一样，所以连求和方式、取两位小数的方式都和 Python 一致）。测试拿 Python 参考实现逐人比对。
+
+```
+S  名次分：压过的队伍占比，同队相同
+E  期望分：本队均分对其余各队均分，同队相同
+P  表现分：八列数据的全场分位（60%）和队内对比（40%）加权
+ΔR = min(K×局数, 700) × W × [0.58×(S−E) + 0.42×(P−E)]
+     最后按步长比例校正到全场合计为 0
+```
+
+| 常量 | 值 | 说明 |
+| --- | --- | --- |
+| `EloInitRating` | 2400.0 | 新选手起始分 |
+| `EloScale` | 400.0 | 差 400 分 = 10:1 期望 |
+| `EloFullLobby` | 20 | 满员大厅队伍数，名次分按它折算 |
+| K 三档 | 40 / 20 / 10 | 生涯不足 30 局 40；2400 以下 20；到过 2400 之后 10 |
+| `eloLambda` | 0.42 | 表现分权重 |
+| `eloStepCap` | 700 | 单场步长上限 |
+| `eloPrecision` | 2 | 保留两位小数 |
+
+八列表现数据：击杀、伤害、助攻、击倒、生存、复活、击杀参与率、净伤害。`v6.0.1` 只加了净伤害的反算（`DamageDiff` 缺了而 `DmgTaken` 在，按 `Damage − DmgTaken` 反算），规则一字未动。缺数据时按中间值算。
+
+`EloWeight`（赛事级，1.0–2.0）是乘在 ΔR 上的系数，重要的比赛可以调高。
+
+**重放语义**：选手分数永远是把全部导入和手动改分按时间从头算一遍的结果（`internal/service/elo_replay.go`），所以补导、重导、撤销前面的比赛都不会弄丢后面的。`users.elo_*` 与 `elo_histories` 不要手改。`EloEverTop` 表示到过 2400，到过就不再回调大 K。
+
+## Overstat 赛果导入
+
+比赛数据用 Overstat 追踪，管理员把它导出的 CSV 拖进后台「运营 → ELO 和赛果」，网站更新积分榜、每局战绩、冠军和选手 ELO。整个入口需要 `elo.manage`。
+
+**要哪些文件**：Overall 旁边的 Export CSV 选 Team、Player 各一份；每一局旁边的 Export CSV 选 Player 一局一份；所有列都勾上。文件靠表头认，每一局按 `files` 里的先后算第几局。没有每一局的 CSV 时积分榜不更新；有人没打满时必须有，拿不到才传 `assumeFull`。
+
+**流程**：
+
+1. `POST /api/admin/elo/imports/preview` 只算不写：核对文件、认队认人、算每个人的加减分；
+2. 管理员在预览里指定 Overstat 队名 → 战队 ID、选手编号 → 网站账号；
+3. `POST /api/admin/elo/imports` 同样的内容再交一次，写入。同一场再导就是覆盖；同一份数据导两次 409（按 `fingerprint` 判重）。
+
+| 字段 | 说明 |
+| --- | --- |
+| `tournamentId` | 网站上有的赛事；没有时不传，改传 `{title, playedAt, eloWeight, importId?}`，只算 ELO |
+| `final` | `false` 边打边导，只更新积分榜；`true` 结算 ELO、定冠军、赛事变成已结束 |
+| `files` | `[{name, text}]`，按数组顺序算局号 |
+| `teams` | `{Overstat 队名: 战队 ID 或 "-"}`，`-` 是没在网站报名 |
+| `players` | `{Overstat 编号: 账号 ID 或 ""}`，空是先不绑 |
+| `assumeFull` | 假设所有人都打满了（拿不到分局 CSV 时） |
+
+**认队**：按队名与队标对，「PPL(Paper Plane)」这种写法括号里外都算，只有唯一一支对得上才算；队名对不上时看队员——有两个人以上对得上、而且只有一支队这样，才算。
+
+**认人**：按 Overstat 的选手编号记，第一次按名字对账号（EA ID 优先，昵称与用户名也看），管理员确认后记住。知道他在哪支队时只在队里找；有几个人同名就不猜。没注册网站的人分数先存在 `overstat_players` 里，以后绑定就归到账号上。一个账号可以绑几个编号（换过号）。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/admin/elo/imports` | 已导入的比赛 |
+| POST | `/api/admin/elo/imports/preview` | 只算不写 |
+| POST | `/api/admin/elo/imports` | 写入 |
+| GET | `/api/admin/elo/imports/:id` | `{import, players}`，每人的加减分 |
+| DELETE | `/api/admin/elo/imports/:id` | 撤销：ELO 退回，它写的积分榜、战绩、冠军清空 |
+| GET | `/api/admin/elo/ledger.csv?import=&when=before` | 分数表，格式与赛果图的 `ELO_赛后.csv` 一致，可以当它的 `赛前ELO.csv` |
+| GET | `/api/admin/elo/players?q=&unbound=1` | 选手分数；搜索时也列出没打过比赛的网站账号 |
+| PATCH | `/api/admin/elo/players/:overstatId` | `{userId}` 绑定，空字符串解绑 |
+| GET / POST | `/api/admin/elo/adjustments` | 手动改分 `{userId 或 overstatId, delta, reason}` |
+| DELETE | `/api/admin/elo/adjustments/:id` | 撤销一次改分 |
+| GET | `/api/admin/elo/claims` | 选手自己填的、等确认的 Overstat 账号 |
+| PATCH | `/api/admin/elo/claims/:id` | `{approve, note?}`：通过就绑定并重算，驳回时 `note` 发给选手 |
+| POST | `/api/admin/elo/accounts` | 后台代设选手的 Overstat 账号 |
+
+选手侧：
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/me/overstat` | `{items[{id,overstatId,name,status,note,events,games,lastEvent}],limit}`，`status` ∈ `bound` / `pending` / `rejected` |
+| POST | `/api/me/overstat` | `{link}`：主页网址或编号；绑定的和待确认的加起来最多 3 个 |
+| DELETE | `/api/me/overstat/:id` | 撤回待确认的、删掉没通过的；已绑定的不能自己解除 |
+
+`GET /api/tournaments/:id/elo-standings` 公开返回各队上场名单的平均 ELO。
+
+## 用户成绩管理
+
+后台「运营 → 用户成绩管理」三视图，赛事选择器与「赛事战队管理」共享全局选中：
+
+| 视图 | 内容 |
+| --- | --- |
+| 玩家 | 队级成绩聚合到人；行点名字开选手卡片；行内或勾选批量改 ELO |
+| 战队 | 每支队聚合：场次、击杀、积分、最佳名次、成员、ELO 均分 |
+| 对局 | 队级成绩扁平列表（带局号、队名、赛事名），行内改分 |
+
+排序键含**击杀**（`kills`）、积分、名次、最佳名次等。改分口径：手填成绩只更新积分榜与玩家 / 战队聚合，**不算 ELO**——ELO 走 Overstat CSV。
+
+## 传奇统计
+
+后台「用户成绩管理 → 传奇统计」弹窗读 `GET /api/admin/legend-stats?tournamentId=`，按赛事或全场统计传奇使用与战绩。名单与中文名来自 `model.Legends()`（28 位传奇，按突击 / 游击 / 侦察 / 支援 / 控制分组），图标在 `frontend/public/assets/legends/`。选手卡片的「比赛常用传奇」从 `match_legend_picks` 统计。
+
+新传奇上线时名单与图标两边一起加：`internal/model/legends.go` 与 `public/assets/legends/`。
+
+## 积分中心
+
+跨赛事聚合，四个公开端点：
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/points/overview` | 总览：赛事数、队伍数、选手数、局数、击杀，加上 Top 队伍与 Top 选手 |
+| GET | `/api/points/standings` | 团队总榜 |
+| GET | `/api/points/teams?limit=50` | 战队榜（按全部队员平均 ELO 排），`limit` 上限 200 |
+| GET | `/api/points/players?limit=50` | 选手榜（按个人 ELO 排） |
+
+计算口径：
+
+- 只统计状态非 `draft` / `cancelled` 的赛事；每场赛事的成绩完全由既有 `ComputeStandings` 算出后再跨赛事累加，不新增任何计分规则。
+- **队伍**：`points` / `kills` 求和；`tournaments` = 该队至少打过一局的赛事数；`wins` = 最终名次第 1 的次数；`bestRank` = 历史最佳名次；`lastEventAt` = 最近一场有成绩赛事的开赛时间。
+- **选手**：现有数据模型只有队伍级战绩，因此击杀 / 场次 / 积分 / 吃鸡 / 最佳名次全部是该选手所在战队的累计值（同队成员相同）；只有 `eloRating` / `eloGames` 是选手本人读数。同时属于多支战队时取累计积分更高的那支。
+- 排序：战队榜按积分降序 → 胜场 → 击杀 → 队名；选手榜按击杀降序 → 积分 → 用户名。
+- `leaders` 是「数据之最」，每项最多三个条目。
+- 没数据时返回空数组，不报错。
+
+`division` 字段恒为 `all`（积分中心已合并组别统计），保留只为兼容旧前端。

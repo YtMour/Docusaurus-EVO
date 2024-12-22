@@ -1,0 +1,184 @@
+---
+title: 战队与选手
+sidebar_position: 3
+---
+
+# 战队与选手
+
+战队是报名的单位，选手是数据的主体。这一页覆盖建队与成员、入队与转会、雇佣兵、自由人市场、单人队，以及选手档案（dossier）里的段位、本命传奇与 ELO 展示。
+
+## 战队模型
+
+| 字段 | 说明 |
+| --- | --- |
+| `name` / `tag` | 队名（唯一，≤48）与缩写（≤8） |
+| `logoUrl` / `description` | 队徽与简介（≤280） |
+| `captainId` | 带队队长；**队伍实权由它决定**，不是 `team_members.role` |
+| `inviteCode` | 保留列以兼容历史数据；入队已改为邀请制，前端不再展示 |
+| `soloOwnerId` | 非空表示这是某人的专属单人队（tag 固定 `SOLO`） |
+| `verifyStatus` | 赛事组对战队资料（队名/缩写/队徽）的审核状态 |
+| `verifyNote` | 审核备注（≤300），「赛事组 → 战队」的单向通道 |
+| `status` | `active` / `suspended` |
+
+`TeamMember`：`teamId` + `userId` 复合唯一（一人一队）、`role` ∈ `captain` / `member` / `sub`、`joinedAt`。
+
+**停用**（`suspended`）冻结的是对外动作——发邀请、发转会邀请、接受入队、报名一律 409「战队已停用」；后台管理不受限（代建、改资料、审队、删队、停用恢复本身），停用中的队仍要能改资料。服务层 `AdminTeamSetStatus` 幂等可重入。
+
+## 入队：邀请制
+
+2026-12-15 起从「队长发码、队员输入」反转为「队长发邀请、选手同意」，`POST /api/teams/join` 已关闭：
+
+| 通道 | 路径 | 说明 |
+| --- | --- | --- |
+| 队长直接邀请某人 | `POST /api/teams/:id/invites` | 写 `team_invites`，状态 `pending` / `accepted` / `declined` / `expired` |
+| 选手接受 / 拒绝 | `POST /api/invites/:id/accept` / `decline` | 接受后入队 |
+| 求组队邀请（队长发给 LFT 挂牌的人） | `POST /api/lft/invites` | 仅队长可发 |
+| 按邀请码预览战队 | `GET /api/invite-codes/:code` | 保留给历史邀请码 |
+| 战队级赛事邀请 | `POST /api/organizer/tournaments/:id/invites` | 邀的是一支**队**，对方队长接受后走报名 |
+
+旧的入队申请（`team_applications`）整套删掉了，表还在，删战队 / 删用户时照样清理。
+
+## 成员操作
+
+| 操作 | 端点 | 权限 |
+| --- | --- | --- |
+| 建队 | `POST /api/teams` | 登录 |
+| 改战队资料 | `PATCH /api/teams/:id` | 队长 |
+| 改队内角色 / 转让队长 | `PATCH /api/teams/:id/members/:userId` | 队长（含转让） |
+| 移除队员 | `DELETE /api/teams/:id/members/:userId` | 队长或本人 |
+| 自行退队 | `POST /api/teams/:id/leave` | 登录；队长需先转让，否则 409 |
+| 注销战队 | `POST /api/teams/:id/dissolve` | 队长，`{confirmName}`；有任何未结束报名 409；级联清成员 / 申请 / 邀请 / 跳点 / 租借 / 转会 |
+| 我的战队 | `GET /api/me/teams` | 登录 |
+| 战队列表 / 详情 / 参赛记录 | `GET /api/teams`、`/api/teams/:id`、`/api/teams/:id/record` | 公开 |
+
+战队详情的 `elo` 块：`{average, rank, teams}` —— 平均 ELO、社区排名（0 = 没有排名）、有排名的战队数。排名口径是「满 3 名队员、且有人有过 ELO 变动」才排。
+
+参赛记录 `record` 返回 `{events, championships, games, wins, kills, items[]}`，`items` 是最近 10 场。
+
+## 转会
+
+队长对「愿意接受转会」的选手（`users.open_to_transfer`）发转会邀请，选手接受后事务换队并写记录。
+
+| 方法 | 路径 | 权限 |
+| --- | --- | --- |
+| GET | `/api/transfers` | 公开，转会大厅（最近成功转会） |
+| GET | `/api/transfers/pool` | 登录，接受转会的选手池 |
+| POST | `/api/transfers/offers` | 队长，`{userId, message?}` |
+| GET | `/api/me/transfers` | 登录，我的转会收件箱 |
+| POST | `/api/transfers/offers/:id/accept` / `decline` | 登录 |
+| GET | `/api/admin/transfers` | `elo.manage` 同级 staff，后台流水 |
+
+**冷却**：同一用户 30 天内最多 2 次成功转会，第 3 次 409。
+
+## 雇佣兵
+
+两种关系，别混：
+
+| 概念 | 表 | 说明 |
+| --- | --- | --- |
+| 雇佣兵关系（契约） | `mercenary_contracts` | 队长邀请、选手同意；一人最多 3 支队；双方都能解除 |
+| 赛事租借（loan） | `mercenary_loans` | 报名成功后为「非本队成员的雇佣兵」建租借；赛事 `finished` / `cancelled` 时自动释放并通知 |
+
+租借**不写成员表、不占主力名额**；一场赛事每队首发最多 2 名雇佣兵，且只有 `mercenaryEnabled` 的赛事才允许勾。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/teams/:id/mercenaries` | 本队雇佣兵关系（公开只读） |
+| GET | `/api/teams/:id/mercenary-candidates` | 可邀请的候选人 |
+| POST | `/api/teams/:id/mercenaries` | 队长邀请 |
+| POST | `/api/mercenary-contracts/:id/accept` / `decline` / `end` | 选手与双方解除 |
+| GET | `/api/mercenary-market` | 雇佣兵市场 |
+| GET | `/api/tournaments/:id/mercenaries` | 公开：本场租借名单（在借优先、按队伍分组） |
+| GET | `/api/teams/:id/mercenary-loans` | 队长与 staff |
+| GET | `/api/me/mercenary-loans` / `mercenary-contracts` | 登录 |
+| GET | `/api/admin/mercenary-loans` | staff，后台租借流水 |
+
+## 自由人与组队大厅
+
+LFT（Looking For Team）是自由人挂牌：`lft_posts` 一人一条（`userId` 唯一），带备注、定位与段位。前台 `/lft` 已重定向到 `/hall?type=lfg`，大厅的 `type` 取 `recruit` 招募 / `lfg` 找队 / `clip` 剪辑。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/lft?role=&tier=` | 自由人列表 |
+| GET / PUT / DELETE | `/api/me/lft` | 我的挂牌 |
+| GET | `/api/hall?type=&role=&rank=&q=&limit=30` | 大厅列表 |
+| GET | `/api/hall/:id` | 详情 + 评论 |
+| POST | `/api/hall` | 发帖（挂战队须是队内成员） |
+| POST | `/api/hall/:id/like` / `comments` | 点赞 / 评论 |
+| DELETE | `/api/hall/:id` | 作者或管理员，写审计 `hall.delete` |
+
+`HallPostView`：`type`、`title`、`body`、作者与战队信息、`rankTier`、`positions[]`、`region`、`contact`、`mediaUrl`、`coverUrl`、`slots`、`status`、`likes`、`commentCount`、`liked`。
+
+## 选手档案（dossier）
+
+`GET /api/players/:id` 返回 `PlayerProfile`，只暴露公开字段——邮箱、Steam ID、密码哈希、段位截图都不出网。
+
+```
+userId, username, avatarUrl, eaId, rankTier, rankRp, bio,
+favoriteLegends, preferredRoles, createdAt,
+team, teamHistory[], mercenaryTeams[],
+stats{events,games,kills,assists,damage,bestKills},
+recentMatches[{key,tournamentId,tournamentTitle,games,placement,kills,points,eloDelta,playedAt}]
+```
+
+- `favoriteLegends` 是玩家自己维护的「本命传奇」；
+- `teamHistory` 带队内角色与加入时间，`current` 标当前队；
+- `stats` 是个人数据，从导入的 Overstat 数据里加总；
+- `recentMatches` 是当前所在战队的成绩；
+- `GET /api/players/:id/elo-history?limit=20` 返回最近 ELO 走势（默认 20、上限 50、升序、含赛事名），选手卡片显示 132×40 走势图，上升 ember、下降 muted，无数据不显示。
+
+## 段位
+
+段位是 8 档固定枚举，由玩家从下拉里选，不再自己填文本；RP 已从产品与接口中移除。
+
+| 枚举 | 中文 | 提示文案 | 图标 |
+| --- | --- | --- | --- |
+| `rookie` | 菜鸟 | 刚入坑，熟悉地图与枪械 | 无图标资源（低于青铜档） |
+| `bronze` | 青铜 | 掌握基础运营 | ![青铜](/img/ranks/Ranked_Tier1_Bronze.png) |
+| `silver` | 白银 | 能稳定进圈 | ![白银](/img/ranks/Ranked_Tier2_Silver.png) |
+| `gold` | 黄金 | 有固定三人队 | ![黄金](/img/ranks/Ranked_Tier3_Gold.png) |
+| `platinum` | 铂金 | 熟悉转点与资源分配 | ![铂金](/img/ranks/Ranked_Tier4_Platinum.png) |
+| `diamond` | 钻石 | 有赛事经验 | ![钻石](/img/ranks/Ranked_Tier5_Diamond.png) |
+| `master` | 大师 | 高分段常客 | ![大师](/img/ranks/Ranked_Tier6_Master.png) |
+| `predator` | 猎杀 | 服务器前 750 | ![猎杀](/img/ranks/Ranked_Tier7_Apex_Predator.png) |
+
+图标文件在站点 `static/img/ranks/`，命名 `Ranked_Tier{1..7}_{档名}.png`，只有青铜到猎杀这 7 个——`rookie` 没有对应资源，前端用文字徽章兜底。
+
+字典集中在 `frontend/src/lib/ranks.ts`（`RANK_TIERS` + `normalizeRank` + `rankMeta` + `rankLabel`），后端在 `model.RankTier`：段位名、排序、配色会同时出现在个人资料、战队、报名表、选手卡片、后台用户列表五处，各写一份必然漂移。`normalizeRank` 还兼容中文名与旧英文全称（`"Apex Predator"` / `"Diamond"`）。
+
+段位相关的另一个字段是 `RosterEntry.BestRankTier`（历史最高段位）：空串表示老用户没补填，前端与赛事组按 `rankTier` 兜底；历史段位的视觉证据是 `historyRankScreenshotUrl`（勋章界面截图，需包含全部段位勋章），两者口径分开写，防止互相误导。
+
+EA 在 2026 赛季路线图里提到用 Iron 取代 Rookie、并在铂金与钻石之间加入 Emerald。真要跟进时只需在 `model.RankTier` 加两个枚举值 + 前端 `lib/ranks.ts` 加两行，数据库列是字符串，不需要迁移。
+
+## 定位
+
+`preferredRoles` 五个取值：`assault` 突击、`skirmisher` 游击、`recon` 侦察、`controller` 控制、`support` 支援。大厅与 LFT 都按它筛选。
+
+## 个人档案字段
+
+`PATCH /api/me` 可改：`eaId`、`steamId`、`preferredRoles`、`rankTier`、`rankScreenshotUrl`、`avatarUrl`、`bio`、`nickname`、`qq`、`historyRankScreenshotUrl`、`favoriteLegends`、`livePlatform`、`liveUrl`、`openToTransfer`、`mercenaryAvailable`。
+
+- `nickname` 是对外展示的选手昵称（2–24 字符），报名名单与选手卡片都读它；
+- `qq` 供赛事组核对身份，只对本人与后台可见；
+- `livePlatform` ∈ `douyin` / `bilibili` / `douyu` / 空，`liveUrl` 是 http(s) 链接 ≤512；
+- 图片走 `POST /api/uploads?kind=avatar|team-logo|news-cover`（JPEG/PNG，≤2MB）。
+
+## 资料审核
+
+赛事组对选手资料的审核（`verifyStatus`：`none` / `pending` / `approved` / `rejected`）：
+
+| 方法 | 路径 | 权限 |
+| --- | --- | --- |
+| POST | `/api/me/verify` | 登录，提交审核 |
+| GET | `/api/admin/player-verifications` | staff，队列（pending 优先） |
+| PATCH | `/api/admin/player-verifications/:id` | staff，通过 / 驳回 / 要求补充 |
+
+提交时五项必填，一次列出全部缺失项而不是补一个报一个：**昵称、EA ID、QQ、上赛季排位截图、历史段位截图**。
+
+「要求补充」保持 `pending`、写 `verifyNote`（必填 ≤300）并通知本人（`player_verify_request`）；只有 pending 能要求补充，已通过 409、已驳回要等本人重新提交。选手重新提交会清空 `verifyNote`，`GET /api/auth/me` 一直能读到它，个人资料页据此提示要补什么。
+
+战队资料审核走同一套状态字段，队列在后台「社区 → 审核管理」的第二个标签。
+
+## 战绩海报
+
+赛事详情页一键生成 1080×1350 竖版海报，含排名、总分、击杀与二维码（`html-to-image` + `qrcode.react`）。

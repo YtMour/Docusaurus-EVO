@@ -192,6 +192,11 @@ h1, h2, h3, h4, h5, h6 {
   height: 26px;
   width: 26px;
 }
+.navbar__logo img {
+  width: 26px;
+  height: 26px;
+  display: block;
+}
 .navbar__title {
   font-family: var(--evo-latin);
   font-weight: 700;
