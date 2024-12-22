@@ -1,8 +1,9 @@
 {
-  "label": "排障与问答",
-  "key": "apexnexus-faq",
+  "label": "常见问题",
+  "key": "evo-cup-faq",
   "position": 4,
   "link": {
-    "type": "generated-index"
+    "type": "generated-index",
+    "description": "玩家与组织者的症状自查"
   }
 }

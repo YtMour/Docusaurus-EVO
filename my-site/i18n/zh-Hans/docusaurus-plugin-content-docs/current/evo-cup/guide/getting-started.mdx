@@ -1,179 +1,78 @@
 ---
-title: 环境要求与启动
+title: 注册账号与登录
 sidebar_position: 1
+description: 打开站点、注册账号、登录、把个人档案传到审核通过——从进站到能建队报名的全部步骤
 ---
 
-# 环境要求与启动
+一切从 [https://evotracker.cn](https://evotracker.cn) 开始。这一页带你走完四步：**进站 → 注册 → 登录 → 建档等审核**。审核通过之后，你才能建队、接受转会邀请与报名赛事。
 
-三条路径：Docker Compose 一键全栈（推荐）、本机分进程开发、便携 Postgres。端口全部走冷门高位，避免与本机常见 5432 / 6379 / 8080 冲突。
+## 第一步：进站
 
-## 环境要求
+1. 浏览器打开 **[https://evotracker.cn](https://evotracker.cn)**，看到的就是「指挥中心」（首页）；
+2. 右上角有 **登录** 与 **注册** 两个按钮；
+3. 顶栏其余入口（赛事、日历、战队、自由人……）各自是什么，见[项目概览](/docs/evo-cup/overview)的导航表，现在不用记。
 
-| 组件 | 版本 | 用途 |
+## 第二步：注册账号
+
+1. 点右上角 **注册**，切到注册表单；
+2. 按下面的规则填四项：
+
+| 字段 | 规则 | 备注 |
 | --- | --- | --- |
-| Docker + Compose v2 | — | 一键全栈、干净卷复现 |
-| Go | 1.25 | 后端（CI 用 `setup-go` 1.25，`CGO_ENABLED=0` 静态编译） |
-| Node.js | 22 | 前端构建与测试脚本（仓库提交 `package-lock.json`，统一 `npm ci`） |
-| PostgreSQL | 16 | JSONB 列存阵容、奖励、落点状态 |
-| Redis | 7 | 20 队名额原子扣减与候补队列；`REDIS_URL` 留空则退化为进程内内存队列（仅本地开发） |
+| 用户名 | **3–20 个字符**，只允许字母、数字与下划线 | 例如 `wraith_king`；这是别人在榜单和战队里看到你的样子 |
+| 邮箱 | 完整格式，最多 64 字符 | 用户名与邮箱都不区分大小写、全站唯一 |
+| 密码 | **至少 8 位、最长 72 位** | 建议混合大小写与数字；两次输入要一致 |
+| 注册验证码 | **5 位数字** | 见下方「验证码」一节 |
 
-## 一键全栈
+3. 点 **创建账号**；
+4. 页面提示「档案已建立」，按钮写着 **接入指挥中心**——点它（或自动跳转）就进了首页，注册完成。
 
-```bash
-cd D:\EVO CUP
-cp .env.example .env
-docker compose up -d --build
-```
+:::tip[验证码怎么读、读不出怎么办]
 
-| 入口 | 地址 |
+- 验证码是一张 **190×64 的图**，答案就是图里那 **5 位数字**，5 分钟内有效、用一次作废、最多答错 5 次；
+- 图里数字糊了：点 **换一张验证码**，旧的随旧图一起作废，输入框会同步清空，重填一次就行；
+- 图一直转或写「加载失败」：点提示里的 **「验证码加载失败，点此重试」**；整站都打不开才是站点侧的问题，去[反馈中心](/docs/evo-cup/players/community)提一条，选 `Bug 故障`；
+- 注册提示「今天注册次数已达上限」：组织者按网络限了每天注册账号数（默认 10 个），同一家公司、同一个校园网出口共用这个额度——换网络（比如手机热点）或隔天再来。
+
+:::
+
+## 第三步：登录
+
+- 用户名或邮箱都可以登录；登录按钮写着 **进入指挥中枢**；
+- 登录态同步战队、报名状态与积分榜位置——换设备登录不会丢东西；
+- 忘了密码：账号密码重置目前由赛事组在后台操作，去反馈中心说一声。
+
+## 第四步：把档案传到审核通过
+
+**这是四步里唯一有「等」的一步，建议注册完马上做。** 顶栏右上角头像 → **个人档案**（页面标题叫「作战档案」）：
+
+1. **填基础资料**：昵称、头像上传、EA ID、Steam ID、联系 QQ、个人简介、常用定位（可多选）、本命传奇；有直播的填直播链接（选平台 + 粘 http(s) 链接，切回「不直播」会顺手清掉）；
+2. **传两张审核截图**（必填，单张不超过 2MB）：
+   - **上赛季排位截图**：上赛季结算的排位画面，赛事组据此核对你的当前水平；
+   - **历史段位截图**：历史赛季、角色、旗帜、排位勋章页里的各赛季段位勋章，赛事组用它判断长期水平；
+3. 点 **保存档案**，再提交审核——状态进入 **审核中**，期间可以继续改资料并重新提交；
+4. 审核结论出来（站内会知道）：**审核已通过**，可以建队、接受转会邀请与报名赛事；被打回就按理由改资料重新提交。
+
+档案一共六个审核必填项，缺哪项输入框下面会实时提示。完整的档案页说明见[个人档案](/docs/evo-cup/players/dossier)。
+
+## 进站的头一个小时
+
+按这个顺序把地基打牢，之后参赛就不会卡在闸口上：
+
+1. 档案传上去等审核（本页第四步）；
+2. 审核期间逛逛 [赛事](/docs/evo-cup/players/signup) 列表，找一场门槛合适的比赛预热；
+3. 审核过了就去 [战队](/docs/evo-cup/players/teams) 页建队，或者去[自由人市场](/docs/evo-cup/players/community)挂牌等队长邀请；
+4. 第一次参赛照着[第一次参加社区赛](/docs/evo-cup/guide/first-tournament)走一遍。
+
+## 常见坑
+
+| 症状 | 原因 / 解法 |
 | --- | --- |
-| Web | [http://localhost:48773](http://localhost:48773) |
-| 管理后台 | [http://localhost:48773/admin](http://localhost:48773/admin) |
-| API 健康检查 | [http://localhost:48880/api/health](http://localhost:48880/api/health) |
+| 用户名被拒 | 3–20 位，只允许字母、数字与下划线；中文和 `-` 都不行 |
+| 密码被拒 | 至少 8 位、最长 72 位，两次输入一致 |
+| 验证码对着图输还是错 | 图刷过了 / 过期了 / 输在旧框里——点 **换一张验证码** 重来 |
+| 「今天注册次数已达上限」 | 同一网络日配额（默认 10），换网络或隔天 |
+| 注册成功却建不了队 | 选手资料还没审核通过，建队按钮是禁用态——等审核 |
+| 登录提示账号被停用 | 赛事组的动作，去反馈中心问或找那场比赛的裁判 |
 
-Compose 起五个服务：`postgres`（48532）、`redis`（48379）、`api`（48880，容器内 8080）、`web`（48773，nginx 反代 `/api/` 与 `/uploads/`）、`uploads-init`（一次性容器）。
-
-`uploads-init` 不是可选的：命名卷第一次创建时属主是 `root:root 0755`，而 api 镜像以非 root 的 `apex`（uid 10001）运行，直接挂载会「能读目录、写不进文件」——首张头像就 500。init 容器先把 `/app/uploads` chown 到 10001:10001 再退出，`api` 用 `depends_on: condition: service_completed_successfully` 等它。`chown` 幂等，重复启动无副作用。
-
-首次启动且数据库为空时，`SEED_DEMO=true` 会写入演示数据（20 支战队 / 65 名用户 / 3 个管理员账号）。
-
-## 本机分进程开发
-
-```bash
-# 1. 只起基础设施
-docker compose up -d postgres redis          # 48532 / 48379
-
-# 2. 后端（:48880）
-cd backend
-go run ./cmd/api
-
-# 3. 前端（:48773，/api 代理到 48880）
-cd frontend
-npm install
-npm run dev
-```
-
-也可以用仓库根的 Makefile：
-
-| 目标 | 等价命令 |
-| --- | --- |
-| `make dev-api` | `cd backend && go run ./cmd/api` |
-| `make dev-web` | `cd frontend && npm install && npm run dev` |
-| `make build-api` | `CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o bin/apexnexus-api ./cmd/api` |
-| `make build-web` | `cd frontend && npm ci && npm run build` |
-| `make test` / `make test-api` | `cd backend && go test ./...`（计分引擎 + 名额分配器） |
-| `make up` / `down` / `logs` | docker compose 对应命令 |
-
-前端脚本：`npm run dev`、`npm run build`（内部先 `tsc --noEmit`）、`npm run typecheck`、`npm run test:api`（接口端到端）、`npm run test:smoke`（12 项只读冒烟）、`npm run test:e2e`（浏览器冒烟，需本机 Edge/Chrome）、`npm run perf:load`、`npm run perf:vitals`。
-
-## 环境变量
-
-`.env.example` 的全量清单，左边是键、右边是默认值：
-
-| 变量 | 默认 | 说明 |
-| --- | --- | --- |
-| `PORT` | `48880` | 后端监听端口（容器内固定 8080，由 compose 覆盖） |
-| `API_PORT` | `48880` | 宿主机映射到 api 容器的端口 |
-| `WEB_PORT` | `48773` | Web 端口 |
-| `POSTGRES_PORT` | `48532` | PostgreSQL 宿主端口，须与 `DATABASE_URL` 一致 |
-| `REDIS_PORT` | `48379` | Redis 宿主端口 |
-| `DATABASE_URL` | `postgres://apex:apex@localhost:48532/apexnexus?sslmode=disable` | GORM 连接串 |
-| `REDIS_URL` | `redis://localhost:48379/0` | 留空退化为内存名额队列（仅本地） |
-| `JWT_SECRET` | `change-me-in-production-apexnexus` | JWT 签名密钥；生产用 32 字节以上随机串，启动日志会警告演示值 |
-| `CORS_ORIGINS` | `http://localhost:48773,http://127.0.0.1:48773` | 逗号分隔白名单，预检直接 204 |
-| `SEED_DEMO` | config 默认 `true`，compose 默认 `false` | 空库时写演示数据 |
-| `BOOTSTRAP_ADMIN_USERNAME` | 空 | 首次部署的初始超管；空库没它就没法登录后台 |
-| `BOOTSTRAP_ADMIN_EMAIL` | 空 | 同上 |
-| `BOOTSTRAP_ADMIN_PASSWORD` | 空 | 同上，8 位以上；账号已存在则跳过，不覆盖密码 |
-| `RATE_LIMIT_ENABLED` | `true` | 限流总开关，端到端压测可临时关 |
-| `SIGNUP_DAILY_LIMIT` | `10` | 同一 IP 每天最多注册几个账号，`<=0` 关闭 |
-| `CAPTCHA_DEV_CODE` | 空 | **仅本地联调**：任何有效验证码 id + 该固定答案都通过；生产必须留空 |
-| `UPLOAD_DIR` | `uploads`（容器 `/app/uploads`） | 上传落盘根目录，容器挂命名卷 |
-| `UPLOAD_MAX_BYTES` | `2097152`（2MB） | 单文件上限 |
-| `CACHE_L1_TTL_MS` | `200` | 进程内 L1 缓存 TTL，0 关闭 |
-| `TRUSTED_PROXIES` | 内网段 + Cloudflare 官方回源网段 | 允许携带 `X-Forwarded-For` 的上游网段，`none` 表示只认 `RemoteAddr` |
-
-`TRUSTED_PROXIES` 决定限流与注册日配额按谁计数：可信列表里没有 CF 边缘时，resolver 从右往左会停在边缘 IP，同一 PoP 后面的用户互相误伤。
-
-## 注册防刷与验证码
-
-注册需要图形验证码，实现见 `backend/internal/captcha`（服务端渲染 SVG，无第三方依赖；Redis 可用时自动切换为跨实例存储）。
-
-```
-GET  /api/auth/captcha   → {id, image, width, height, expiresIn}
-POST /api/auth/register  → {username, email, password, captchaId, captchaCode}
-```
-
-验证码 5 位数字、一次性、5 分钟过期、最多答错 5 次。
-
-| 机制 | 规则 | 失败表现 |
-| --- | --- | --- |
-| 图形验证码 | 一次性、5 分钟、5 次错误上限 | 400「验证码错误或已过期」 |
-| 每 IP 日配额 | `SIGNUP_DAILY_LIMIT`，默认 10 | 429「同一网络今天注册的账号已达上限」 |
-| 接口限流 | 验证码 120/min、注册 20/min、登录 10/min（按 IP + 路由） | 429 + `Retry-After` |
-| 全局桶 | 每 IP 120/min，兜住未单独命中的路由 | 429 |
-| 唯一性 | 用户名 / 邮箱大小写不敏感唯一 | 409 |
-
-## 演示账号
-
-演示库统一密码 `apexnexus2026`，由 seed 自动生成：
-
-| 账号 | 身份 | 说明 |
-| --- | --- | --- |
-| `referee` | `admin` 超级管理员 | 裁判 / 全权限 |
-| `ops` / `ops2` | `maintainer` 管理维护员 | 能维护赛事、内容、用户资料，不能改角色、不能删用户 |
-| `caster` | `organizer` | 主播 / 爱好者，可自己办赛 |
-| `wraith_king` | `player` | Neon Wraiths 队长 |
-| `catalyst_main` | `player` | Iron Protocol 队长 |
-| `octane_rush` | `player` | Solstice Squad 队长 |
-
-## 接口自检
-
-```bash
-# 本机（API 在 48880，.env 里已配 CAPTCHA_DEV_CODE）
-cd frontend && npm run test:api
-
-# 容器全栈
-API_BASE=http://127.0.0.1:48880/api CAPTCHA_DEV_CODE=246810 node frontend/scripts/api-e2e.mjs
-```
-
-脚本不需要 psql 或浏览器，覆盖：注册验证码 → 邀请码入队 → 选手卡片 → 后台资料与角色 → 建赛与跳点选点 → 报名批量判罚与恢复 → 审计检索 → 今日待办。失败以非 0 退出。
-
-发布后的快速冒烟是只读 12 项：
-
-```bash
-cd frontend && API_BASE=http://127.0.0.1:48880/api npm run test:smoke
-```
-
-## 干净卷复现（CI 同构）
-
-`docker-compose.cirepro.yml` 模仿 GitHub runner 的干净卷起栈：独立容器名、独立 `*-ci` 卷、49xxx 端口，与本机日常栈并存不打架。
-
-```bash
-API_PORT=49880 WEB_PORT=49773 POSTGRES_PORT=49532 REDIS_PORT=49379 \
-SEED_DEMO=true CAPTCHA_DEV_CODE=246810 RATE_LIMIT_ENABLED=false SIGNUP_DAILY_LIMIT=200 \
-docker compose -f docker-compose.yml -f docker-compose.cirepro.yml up -d --build
-
-API_BASE=http://127.0.0.1:49880/api CAPTCHA_DEV_CODE=246810 node frontend/scripts/api-e2e.mjs
-
-# 收尾
-docker compose -f docker-compose.yml -f docker-compose.cirepro.yml down
-docker volume rm apexnexus-pgdata-ci apexnexus-redisdata-ci apexnexus-uploads-ci
-```
-
-两个坑：`uploads-init` 的卷必须跟着改成 `apexnexus-uploads-ci`，否则 chown 的是主卷、api 挂的 ci 卷还是 `root:root`；收尾别用 `down -v`，同项目名会把日常栈的真卷一起扫掉。
-
-## CI
-
-`.github/workflows/` 两条流水线都改成 `workflow_dispatch` 手动触发（波 O：日常验证搬回本地 `tools/ci-local.ps1`，GitHub 侧只留复查入口）：
-
-| workflow | job | 内容 |
-| --- | --- | --- |
-| `ci.yml` | `backend` | Go 1.25：`go vet ./...`、`go test ./... -count=1`、`go build` |
-| `ci.yml` | `frontend` | Node 22：`npm ci`、`tsc --noEmit`、`vite build` |
-| `ci.yml` | `api-e2e` | docker compose 起全栈（49xxx 端口）后跑 `api-e2e.mjs` |
-| `smoke.yml` | `smoke` | 起全栈跑 `api-smoke.mjs --json`，结果写进 Step Summary |
-
-单元测试 job 不启动 Docker、不连数据库——后端测试全是内存内单元测试；接口端到端单独一个 job 用真库真 Redis。
-
-生产部署、备份与升级注意事项见[生产部署与运维](/docs/evo-cup/guide/production)。
+更多按症状自查的条目在[玩家 FAQ](/docs/evo-cup/faq/players)。

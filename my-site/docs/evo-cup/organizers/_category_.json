@@ -1,0 +1,9 @@
+{
+  "label": "赛事组织",
+  "key": "evo-cup-organizers",
+  "position": 3,
+  "link": {
+    "type": "generated-index",
+    "description": "建赛、审核、录分、判罚与批量工具"
+  }
+}

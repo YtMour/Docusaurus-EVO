@@ -1,151 +1,84 @@
 ---
 title: 项目概览
 sidebar_position: 1
+description: EVO CUP 是什么、谁在用、官网有哪些页面、玩家与组织者两条路线怎么读这套文档
 ---
 
-# 项目概览
+**EVO CUP** 是面向《Apex 英雄》的社区赛平台：**战队集结、报名与名额分配、赛前落点选点、裁判录分、ALGS 计分与 ELO 结算、选手档案与积分中心**，全部在一个网站上跑起来。社区办赛最脏最累的活——名单、候补、递补、房间码、判罚、赛果导入——由系统承担，你只管组队开打。
 
-**EVO CUP**（站内品牌 EVO CUP）是面向《Apex 英雄》的社区赛平台：战队集结、报名与名额分配、赛前落点选点、裁判录分、ALGS 计分与 ELO 结算、选手档案与积分中心，全部跑在一个 Go + React 的全栈仓库里。社区办赛最脏最累的活——名单、候补、递补、房间码、判罚、赛果导入——由系统承担。
+站点入口：**[https://evotracker.cn](https://evotracker.cn)**。组织者自建的分站用各自域名，以他给你的地址为准；管理后台在地址后面加 `/admin`。
 
-仓库根目录 `D:\EVO CUP`，两个可部署单元：
+## 谁在用，怎么用
 
-| 单元 | 路径 | 产物 |
+| 你是谁 | 你来干什么 | 从哪读起 |
 | --- | --- | --- |
-| 后端 | `backend/` | Go 1.25 + Gin，单二进制 `apexnexus-api`，约 5.2 万行（含测试） |
-| 前端 | `frontend/` | React 19 + Vite 6 SPA，`/admin` 懒加载独立 chunk |
+| 玩家 | 注册账号、建队招人、报名参赛、打比赛、看积分与 ELO、维护个人档案 | [玩家指南](#玩家路线) |
+| 组织者 / 裁判 | 建赛事、审报名、排赛程、录分、调 ELO、判罚与申诉 | [组织者指南](#组织者路线) |
 
-## 核心能力
+两条路线共用一套账号与站点：组织者首先是玩家，玩家侧的一切后台都能看；后台只是多了「运营 / 内容 / 社区 / 系统」四组、23 个管理页面。
 
-**战队与选手**
+## 顶栏导航一页通
 
-- 队长发转会/入队邀请、选手同意后入队；人数不限、不分主力替补，报名时勾 3～4 人上场，每队首发最多 2 名雇佣兵。
-- 自由人挂牌（LFT）、组队大厅（招募 / 找队 / 剪辑）、转会大厅与转会冷却（30 天内最多 2 次成功转会）。
-- 选手档案（dossier）：本命传奇、定位、段位、队伍历史、比赛常用传奇、ELO 走势、最近战绩；一键生成 1080×1350 竖版战绩海报。
+登录后的顶栏就这些入口，第一次进站先认全它们：
 
-**报名与名额**
+| 顶栏 | 是什么 |
+| --- | --- |
+| 指挥中心 | 首页：下一场开赛的实时大图卡与跳分积分榜、赛事统计、最近资讯 |
+| 赛事 | 赛事矩阵：全部官方赛与社区赛，按状态 / 来源 / 赛制筛选，点卡片进详情 |
+| 日历 | 作战日历月视图：报名截止、正赛开赛、对局节点三类色标，可导出 `.ics` |
+| 战队 | 战队编制处与名录：建队、我的战队、队员与雇佣兵租借 |
+| 自由人 | 自由人市场：挂牌找队的选手列表，按定位与段位筛 |
+| 组队大厅 | 招募帖、找队帖、剪辑帖三类社区帖 |
+| 招募大厅 | 转会大厅：愿意接受转会的选手与最近成功转会记录 |
+| 资讯 | 官方赛报与文章 |
+| 娱乐赛投票 | 社区娱乐赛的档期投票 |
+| 积分中心 | 跨赛事总榜：战队榜与选手榜，都按 ELO 排 |
+| 个人档案 | 你的作战档案：资料、审核、战绩、判罚、Overstat 账号 |
+| 反馈建议 | 反馈中心：提问题、举报、看运营回复（不登录也能提） |
 
-- 20 队原子名额：Redis Lua 一次算完「查重 + 判容量 + 落位」，高并发抢位不超卖；第 21 队自动进候补并显示实时位次。
-- 报名形态 `teams` / `solo` / `mixed`，关闭方式 `fill`（报满截止）或 `deadline`（只在截止时间关，报满转候补）。
-- 自动化赛前：开赛前 3 小时自动截止报名，有正选退赛时候补自动递补，T-0 锁定名单开赛。
-- 房间码保险箱：自定义房间密码只对 `confirmed` 的队伍成员与已通过的观战者可见，开赛前 5 分钟解锁。
+## 核心概念速查
 
-**比赛与计分**
+第一次打社区赛，下面六个词出现频率最高，每行给一句人话和详情链接：
 
-- ALGS 计分引擎：名次分 12/9/7/5/4/3/3/2/2/2/1×5/0×5 + 击杀分 + 四级同分顺位 + 赛点制夺冠冻结。
-- ELO：Evo Evaluator v6.0.1，整场结算一次，数据来自 Overstat 导出的 CSV；选手分数永远由全部导入与手动改分按时间重放得出。
-- SSE 实时跳分：裁判录分后所有前端积分榜免刷新更新。
-
-**落点与跳点**
-
-- 跳点作战板：`ship` 跳伞 / `random` 随机跳点 / `draft` 选点，顺序 `snake` 抽签或 `elo` 高分先选，规则照 ALGS 第 6 年规则附录 F。
-
-**运营与治理**
-
-- 管理后台 `/admin`：24 个页面分四组（运营 / 内容 / 社区 / 系统），菜单按权限键显隐，见[后台导航与页面](/docs/evo-cup/admin/console)。
-- 判罚总账、申诉队列、选手与战队资料审核、办赛申请审核、审计日志、全站备份与恢复、站点分析与留存。
-
-**体验层**
-
-- 三套皮肤（ALGS 全球系列 / 余烬缎带 / EVO 三平面）× 明暗双模式，偏好浏览器本地记忆。
-- 8 种语言：简体中文（默认）、English、日本語、한국어、Español、Português、Français、Deutsch。
-- 作战日历月视图 + `.ics` 导出、⌘K 命令面板、路由骨架屏、每页 title/OG/canonical/JSON-LD、robots、sitemap。
-
-## 技术栈
-
-| 前端 | 后端 | 基础设施 |
+| 概念 | 一句话 | 详情 |
 | --- | --- | --- |
-| React 19 · TypeScript 5.7 · Vite 6 · Tailwind CSS 4 | Go 1.25 · Gin · GORM | PostgreSQL 16（JSONB） |
-| TanStack Query 5 · Zustand 5 · RHF 7 + Zod 3 | JWT · bcrypt · SSE Hub · 状态机 ticker | Redis 7（Lua 原子名额） |
-| i18next · motion · html-to-image · qrcode.react | 日历聚合 / iCalendar / 积分聚合 / ELO 重放 | Docker Compose |
+| 战队 | 人数不限、不分主力替补，满 3 人就能报名；报名时勾 3～4 人上场 | [战队与队友](/docs/evo-cup/players/teams) |
+| 报名与候补 | 正赛名额最多 20 队，第 21 队自动进候补并显示位次，有队退出按序递补 | [浏览赛事与报名](/docs/evo-cup/players/signup) |
+| 雇佣兵 | 队长从自由选手借来的人，一人最多挂 3 支队，一场报名最多勾 2 名 | [战队与队友](/docs/evo-cup/players/teams) |
+| 房间码 | 自定义房间的密码，只对已确认队伍成员与已通过的观战者可见，开赛前 5 分钟解锁 | [赛事看板](/docs/evo-cup/players/board) |
+| ALGS 计分 | 名次分 + 击杀分；赛点制下先到门槛的队伍再吃鸡即夺冠、榜单冻结 | [比赛日](/docs/evo-cup/players/matches) |
+| ELO | 选手个人分数，起始 2400，由赛果导入与手动改分按时间重放得出 | [段位与 ELO](/docs/evo-cup/players/elo) |
 
-关键第三方依赖只有这些：`cmdk`（命令面板）、`sonner`（toast）、`lucide-react`（图标）、`react-markdown` + `remark-gfm`（资讯正文）、`date-fns`。
+## 玩家路线
 
-## 仓库结构
+一条完整的参赛路径，六步走完：
 
-```text
-EVO CUP/
-├── backend/
-│   ├── cmd/api/                 # 入口：配置、DB、Redis、路由、定时任务
-│   ├── internal/
-│   │   ├── model/               # GORM 模型（users/teams/tournaments/matches/elo/...）
-│   │   ├── scoring/             # ALGS 计分 + ELO Evaluator v6（纯函数 + 单测）
-│   │   ├── lobby/               # 名额分配器：Redis Lua + 内存降级（+ 单测）
-│   │   ├── service/             # 用例：鉴权/战队/LFT/赛事/录分/状态机/ELO/审核/备份
-│   │   ├── httpapi/             # Gin 路由、中间件、48 个 handler 文件
-│   │   ├── events/              # SSE Hub
-│   │   ├── captcha/             # 服务端渲染 SVG 图形验证码
-│   │   ├── overstat/            # Overstat CSV 解析
-│   │   ├── moderation/          # 聊天敏感词
-│   │   ├── upload/              # 图片落盘与重编码
-│   │   ├── database/            # 连接池与迁移
-│   │   └── config/              # 环境变量
-│   └── migrations/              # 0008 → 0030 增量 SQL
-├── frontend/
-│   ├── public/assets/           # 品牌 Logo / 主视觉 / 赛事封面 / 战队徽章 / 传奇图标
-│   └── src/
-│       ├── admin/               # 后台壳 + 24 个页面 + 共享组件
-│       ├── pages/               # 20 个前台路由页
-│       ├── features/            # tournament/calendar/news/points/team/landing/drop/...
-│       ├── components/          # ui（shadcn 风格）/ fx（动效）/ layout / theme
-│       ├── i18n/ + locales/     # 8 语言资源
-│       ├── lib/                 # API 客户端、类型、格式化、段位字典
-│       └── store/               # 鉴权会话 + 语言与皮肤偏好（Zustand）
-├── design/                      # EVO 设计规范、素材谱系、Evo Evaluator 参考实现
-├── docs/                        # 规格书、API 契约、权限审计、部署、安全
-├── docker-compose.yml           # postgres / redis / api / web / uploads-init
-└── Makefile                     # dev-api / dev-web / build / test / up / down / logs
-```
+1. **注册与建档**——注册账号，把个人档案的两张段位截图传上去等审核（通过后才能建队、接受转会与报名）：[注册账号与登录](/docs/evo-cup/guide/getting-started)、[个人档案](/docs/evo-cup/players/dossier)；
+2. **找人组队**——建队、接受转会邀请、挂牌被挖，或借雇佣兵：[战队与队友](/docs/evo-cup/players/teams)、[组队大厅与社区](/docs/evo-cup/players/community)；
+3. **报名**——队长在赛事页勾 3～4 人上场，名额满了进候补：[浏览赛事与报名](/docs/evo-cup/players/signup)；
+4. **看赛程与房间码**——赛事看板一页看全积分榜、候补顺位、落点选点与房间码：[赛事看板](/docs/evo-cup/players/board)；
+5. **打比赛**——跳伞、进房、记分、看榜单实时跳：[比赛日](/docs/evo-cup/players/matches)；
+6. **赛后**——冠军与积分榜定格，ELO 进个人档案，战绩海报一键生成：[段位与 ELO](/docs/evo-cup/players/elo)、[个人档案](/docs/evo-cup/players/dossier)。
 
-## 端口约定
+第一次参赛照单走一遍就行：[第一次参加社区赛](/docs/evo-cup/guide/first-tournament)。
 
-全部使用冷门高位端口，避免与本机其它项目冲突：
+## 组织者路线
 
-| 服务 | 端口 | 覆盖变量 |
-| --- | --- | --- |
-| Web（Vite dev / nginx） | 48773 | `WEB_PORT` |
-| API | 48880 | `API_PORT` / `PORT` |
-| PostgreSQL | 48532 | `POSTGRES_PORT` |
-| Redis | 48379 | `REDIS_PORT` |
+从「想办一场赛」到「赛后结算」：
 
-## 数据模型主干
+1. **建赛**——创建与编辑赛事：赛制、名额、报名形态、参赛门槛、ELO 系数、落点参数：[创建与编辑赛事](/docs/evo-cup/organizers/tournaments)；
+2. **审报名**——报名审核、圈名单、公布名单、候补与递补：[报名审核](/docs/evo-cup/organizers/manage-signup)；
+3. **排赛程与录分**——逐局排图、本局录分、CSV 导入导出、判负置零：[赛程、赛果与积分](/docs/evo-cup/organizers/manage-matches)；
+4. **调 ELO 与判罚**——赛果导入、手动改分、判罚与申诉：[ELO 调整、判罚与申诉](/docs/evo-cup/organizers/elo-penalties)；
+5. **后台怎么进、权限怎么给**——[管理后台总览](/docs/evo-cup/organizers/console)；批量操作见[批量工具](/docs/evo-cup/organizers/batch)。
 
-| 模型 | 表 | 说明 |
-| --- | --- | --- |
-| `User` | `users` | 账号、段位、定位、昵称/QQ、直播、审核状态、账号状态、个人 ELO |
-| `Team` / `TeamMember` | `teams` / `team_members` | 战队与成员；队内角色 `captain`/`member`/`sub` |
-| `Tournament` | `tournaments` | 赛制、报名形态、名额、门槛、ELO 参数、奖励、落点设置 |
-| `Registration` | `registrations` | 报名、赛位、候补位次、上场名单、审核维度 |
-| `Match` / `MatchResult` | `matches` / `match_results` | 对局与队级成绩（名次、击杀、积分） |
-| `MatchLegendPick` | `match_legend_picks` | 一局里一位选手用了哪个传奇 |
-| `OverstatImport` / `OverstatPlayer` / `EloAdjustment` | `overstat_imports` 等 | 赛果导入原始数据、选手绑定、手动改分 |
-| `EloHistory` | `elo_histories` | ELO 流水（重放产物，不手改） |
-| `Penalty` / `Appeal` | `penalties` / `appeals` | 判罚总账与申诉 |
-| `RolePermission` / `UserPermission` / `RoleDefinition` | `role_permissions` 等 | 只存「被改过的格子」的权限矩阵 |
-| `LandingState` / `LandingPick` | `landing_progress` / `landing_picks` | 选点进度与落点 |
-
-## 角色阶梯
-
-`admin` > `maintainer` > `organizer` > `captain` > `player`，五级内置角色 + 运营自建角色（继承一个内置角色作为 base）。
-
-- `admin` 超级管理员：全权限。
-- `maintainer` 管理维护员：赛事、资讯、报名、用户资料维护，没有备份、审计导出、主题、站点设置与权限矩阵。
-- `organizer` 主播 / 爱好者：创建与维护自己名下的赛事 + 看站点分析。
-- `captain` 战队队长：申办娱乐赛 / 竞技场赛事、管理自己的赛事（带队真队长由 `teams.captain_id` 现场授权，不靠角色矩阵发牌）。
-- `player` 玩家：无后台权限。
-
-进后台的闸门是 `AdminAccess`（base 为 `admin` 或 `maintainer` 的角色可进），进得去之后每页看具体权限键。完整矩阵见[角色与权限](/docs/evo-cup/admin/permissions)。
+只想办小比赛、没有后台权限的队长走 `/organizer` 组织者工作台，同样在这份文档里：[管理后台总览](/docs/evo-cup/organizers/console) 的「两个入口，别混」一节。
 
 ## 接下来读什么
 
-| 想干什么 | 去哪 |
+| 分类 | 内容 |
 | --- | --- |
-| 本机跑起来 | [环境要求与启动](/docs/evo-cup/guide/getting-started) |
-| 上生产 | [生产部署与运维](/docs/evo-cup/guide/production) |
-| 建一场赛事 | [赛事管理](/docs/evo-cup/features/tournaments) |
-| 看懂报名与名额 | [报名、名额与观战](/docs/evo-cup/features/registration) |
-| 战队、转会与选手档案 | [战队与选手](/docs/evo-cup/features/teams-players) |
-| 计分与 ELO 口径 | [比赛、计分与 ELO](/docs/evo-cup/features/matches-elo) |
-| 落点与跳点规则 | [跳点与落点](/docs/evo-cup/features/landing) |
-| 逐条查接口 | [API 面速查](/docs/evo-cup/features/api-reference) |
-| 给运营配权限 | [角色与权限](/docs/evo-cup/admin/permissions) |
-| 接口报错了 | [排障](/docs/evo-cup/faq/troubleshooting) |
+| [指南](/docs/evo-cup/guide/getting-started) | 注册与登录、第一次参赛的完整走读 |
+| [玩家](/docs/evo-cup/players/signup) | 报名、战队、比赛日、ELO、个人档案、赛事看板、社区大厅 |
+| [组织者](/docs/evo-cup/organizers/console) | 后台总览、建赛、报名审核、赛程赛果、ELO 与判罚、批量工具 |
+| [FAQ](/docs/evo-cup/faq/players) | 玩家按症状自查、组织者按症状自查 |

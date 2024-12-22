@@ -1,0 +1,9 @@
+{
+  "label": "玩家参赛",
+  "key": "evo-cup-players",
+  "position": 2,
+  "link": {
+    "type": "generated-index",
+    "description": "报名、战队、比赛日、段位、档案与社区"
+  }
+}

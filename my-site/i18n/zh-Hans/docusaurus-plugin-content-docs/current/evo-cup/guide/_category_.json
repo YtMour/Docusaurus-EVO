@@ -1,8 +1,9 @@
 {
-  "label": "部署与运行",
-  "key": "apexnexus-guide",
+  "label": "入门",
+  "key": "evo-cup-guide",
   "position": 1,
   "link": {
-    "type": "generated-index"
+    "type": "generated-index",
+    "description": "注册账号，参加第一场社区赛"
   }
 }
