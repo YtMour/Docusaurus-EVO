@@ -72,7 +72,7 @@ const config = {
         title: 'EVO DOCS',
         logo: {
           alt: 'EVO Logo',
-          src: 'img/evo-logo.svg',
+          src: 'img/evo-logo.png',
         },
         items: [
           {to: '/docs/evo/overview', label: 'EVO 程序', position: 'left'},
