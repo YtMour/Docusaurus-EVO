@@ -1,30 +1,573 @@
 /**
- * Any CSS included here will be global. The classic template
- * bundles Infima by default. Infima is a CSS framework designed to
- * work well for content-centric websites.
+ * EVO Docs — Tri-Plane Flat & 0.571 Cut Architecture
+ * 设计令牌 → Docusaurus/Infima 映射
+ * 三平面：.evo-plane-k (#0A0B0D) / .evo-plane-w (#FFFFFF) / .evo-plane-b (#0F47C4)
+ * 零圆角 · 零投影 · 0.571 (64/112) 斜切母题 · Chakra Petch + 雅黑
  */
 
-/* You can override the default Infima variables here. */
-:root {
-  --ifm-color-primary: #2e8555;
-  --ifm-color-primary-dark: #29784c;
-  --ifm-color-primary-darker: #277148;
-  --ifm-color-primary-darkest: #205d3b;
-  --ifm-color-primary-light: #33925d;
-  --ifm-color-primary-lighter: #359962;
-  --ifm-color-primary-lightest: #3cad6e;
-  --ifm-code-font-size: 95%;
-  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.1);
+/* ===== 自托管字体 ===== */
+@font-face {
+  font-family: "Chakra Petch";
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  src: url("/fonts/ChakraPetch-500.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Chakra Petch";
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  src: url("/fonts/ChakraPetch-600.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Chakra Petch";
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  src: url("/fonts/ChakraPetch-700.woff2") format("woff2");
 }
 
-/* For readability concerns, you should choose a lighter palette in dark mode. */
+/* ===== EVO 设计令牌 ===== */
+:root {
+  --evo-black: #0A0B0D;
+  --evo-k2: #16181D;
+  --evo-k3: #1E222B;
+  --evo-white: #FFFFFF;
+  --evo-w2: #F2F3F5;
+  --evo-w3: #E6E8EC;
+  --evo-blue: #0F47C4;
+  --evo-blue-hi: #6B98F2;
+  --evo-cut: 0.571;
+  --evo-latin: "Chakra Petch", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+  --evo-sans: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif;
+  --evo-mono: "Cascadia Mono", Consolas, "SFMono-Regular", ui-monospace, monospace;
+  --evo-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* ===== Infima 映射（浅色平面） ===== */
+  --ifm-font-family-base: var(--evo-sans);
+  --ifm-font-family-monospace: var(--evo-mono);
+  --ifm-heading-font-family: var(--evo-latin);
+  --ifm-font-size-base: 16px;
+  --ifm-font-color-base: #0A0B0D;
+  --ifm-font-color-secondary: #3F4B5E;
+  --ifm-heading-color: #0A0B0D;
+  --ifm-background-color: #FFFFFF;
+  --ifm-background-surface-color: #F3F5F8;
+  --ifm-global-radius: 0;
+  --ifm-card-border-radius: 0px;
+
+  /* 主色 ramp：Evo Cobalt */
+  --ifm-color-primary: #0F47C4;
+  --ifm-color-primary-dark: #0C3AA0;
+  --ifm-color-primary-darker: #0A3188;
+  --ifm-color-primary-darkest: #08276B;
+  --ifm-color-primary-light: #3D6BD6;
+  --ifm-color-primary-lightest: #C7D6F4;
+  --ifm-link-color: #0F47C4;
+  --ifm-link-hover-color: #0C3AA0;
+
+  --ifm-color-emphasis-100: #F3F5F8;
+  --ifm-color-emphasis-200: #E6EAF0;
+  --ifm-color-emphasis-300: #D4DAE3;
+  --ifm-color-emphasis-400: #9AA2AE;
+  --ifm-color-emphasis-500: #6B778C;
+  --ifm-color-emphasis-600: #4E5A6E;
+  --ifm-color-emphasis-700: #3F4B5E;
+  --ifm-color-emphasis-800: #232B38;
+  --ifm-color-emphasis-900: #141922;
+  --ifm-color-emphasis-1000: #0A0B0D;
+
+  --ifm-navbar-background-color: #FFFFFF;
+  --ifm-navbar-shadow: none;
+  --ifm-navbar-link-color: #3F4B5E;
+  --ifm-navbar-link-hover-color: #0A0B0D;
+  --ifm-navbar-link-active-color: #0F47C4;
+
+  --ifm-footer-background-color: #0A0B0D;
+  --ifm-footer-color: #A8B3C4;
+  --ifm-footer-link-color: #A8B3C4;
+  --ifm-footer-link-hover-color: #6B98F2;
+  --ifm-footer-title-color: #FFFFFF;
+
+  --ifm-code-background: #F3F5F8;
+  --ifm-code-border-radius: 0;
+  --ifm-pre-background: #16181D;
+
+  --ifm-toc-link-color: #4E5A6E;
+  --ifm-menu-color: #3F4B5E;
+  --ifm-menu-color-active: #0F47C4;
+  --ifm-breadcrumb-color-active: #0A0B0D;
+
+  --ifm-h1-font-size: 2.6rem;
+  --ifm-h2-font-size: 1.7rem;
+  --ifm-h3-font-size: 1.3rem;
+  --ifm-h4-font-size: 1.1rem;
+
+  --ifm-container-width: 1320px;
+  --ifm-docsSidebar-width: 19rem;
+}
+
 [data-theme='dark'] {
-  --ifm-color-primary: #25c2a0;
-  --ifm-color-primary-dark: #21af90;
-  --ifm-color-primary-darker: #1fa588;
-  --ifm-color-primary-darkest: #1a8870;
-  --ifm-color-primary-light: #29d5b0;
-  --ifm-color-primary-lighter: #32d8b4;
-  --ifm-color-primary-lightest: #4fddbf;
-  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.3);
+  --ifm-font-color-base: #FFFFFF;
+  --ifm-font-color-secondary: #A8B3C4;
+  --ifm-heading-color: #FFFFFF;
+  --ifm-background-color: #0A0B0D;
+  --ifm-background-surface-color: #16181D;
+
+  --ifm-color-primary: #6B98F2;
+  --ifm-color-primary-dark: #82ABF5;
+  --ifm-color-primary-darker: #99BCF7;
+  --ifm-color-primary-darkest: #AFCDF9;
+  --ifm-color-primary-light: #5A87E8;
+  --ifm-color-primary-lightest: #3F66BC;
+  --ifm-link-color: #6B98F2;
+  --ifm-link-hover-color: #82ABF5;
+
+  --ifm-color-emphasis-100: #1E222B;
+  --ifm-color-emphasis-200: #262B36;
+  --ifm-color-emphasis-300: #333947;
+  --ifm-color-emphasis-400: #55607A;
+  --ifm-color-emphasis-500: #6D7A91;
+  --ifm-color-emphasis-600: #8D99AC;
+  --ifm-color-emphasis-700: #A8B3C4;
+  --ifm-color-emphasis-800: #C9D2E0;
+  --ifm-color-emphasis-900: #E4E9F2;
+  --ifm-color-emphasis-1000: #FFFFFF;
+
+  --ifm-navbar-background-color: #0A0B0D;
+  --ifm-navbar-link-color: #A8B3C4;
+  --ifm-navbar-link-hover-color: #FFFFFF;
+  --ifm-navbar-link-active-color: #6B98F2;
+
+  --ifm-code-background: #16181D;
+  --ifm-pre-background: #10141E;
+
+  --ifm-toc-link-color: #8D99AC;
+  --ifm-menu-color: #A8B3C4;
+  --ifm-menu-color-active: #6B98F2;
+  --ifm-breadcrumb-color-active: #FFFFFF;
+
+  --ifm-card-background-color: #16181D;
+}
+
+/* ===== 基础几何 ===== */
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 84px;
+}
+::selection {
+  background: var(--evo-blue);
+  color: #FFFFFF;
+}
+:focus-visible {
+  outline: 2px solid var(--ifm-color-primary);
+  outline-offset: 2px;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--evo-latin);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+/* 文档正文 h1：3px 左侧强调条（EVO 高度层级语言） */
+.markdown > h1 {
+  border-left: 3px solid var(--ifm-color-primary);
+  padding-left: 14px;
+}
+
+/* ===== 导航栏 ===== */
+.navbar {
+  border-bottom: 1px solid var(--ifm-color-emphasis-200);
+  backdrop-filter: none;
+}
+[data-theme='dark'] .navbar {
+  border-bottom-color: rgba(255, 255, 255, 0.14);
+}
+.navbar__brand {
+  gap: 10px;
+}
+.navbar__logo {
+  height: 26px;
+  width: 26px;
+}
+.navbar__title {
+  font-family: var(--evo-latin);
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: 0.14em;
+}
+.navbar__item > .navbar__link {
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.navbar__link--active {
+  font-weight: 700;
+}
+.navbar-sidebar__brand .navbar__title {
+  font-size: 15px;
+}
+
+/* ===== 侧边栏 ===== */
+.menu__link {
+  font-size: 14px;
+  font-weight: 500;
+}
+.menu__link--active {
+  font-weight: 700;
+  position: relative;
+  background: var(--ifm-background-surface-color);
+}
+.menu__link--active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--ifm-color-primary);
+}
+.menu--responsive .menu__link {
+  font-size: 14.5px;
+}
+
+/* ===== 右侧 TOC ===== */
+.tableOfContents {
+  font-size: 13px;
+}
+.tableOfContents li > a {
+  border-left: 2px solid transparent;
+  padding-left: 12px;
+}
+.tableOfContents li > a:focus-visible {
+  border-left-color: var(--ifm-color-primary);
+}
+
+/* ===== 目录页 / 分类卡片 ===== */
+@media (min-width: 997px) {
+  .docs-wrapper .menu__list {
+    font-size: 14px;
+  }
+}
+
+/* ===== 按钮 ===== */
+.button {
+  border-radius: 0;
+  font-family: var(--evo-sans);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  transition: background-color 0.18s var(--evo-ease), border-color 0.18s var(--evo-ease), color 0.18s var(--evo-ease);
+}
+.button--primary {
+  border-color: var(--evo-blue);
+}
+.button--primary:not(.button--outlined) {
+  background: var(--evo-blue);
+  color: #FFFFFF;
+}
+.button--primary:not(.button--outlined):hover {
+  background: #0C3AA0;
+  border-color: #0C3AA0;
+}
+.button--secondary {
+  border-color: currentColor;
+}
+
+/* ===== 代码 ===== */
+code {
+  border-radius: 0;
+}
+pre {
+  border-radius: 0;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+[data-theme='light'] pre {
+  border-color: var(--ifm-color-emphasis-200);
+}
+
+/* ===== 表格 ===== */
+table {
+  border-radius: 0;
+}
+th {
+  font-family: var(--evo-sans);
+  font-weight: 700;
+}
+
+/* ===== 提示块 ===== */
+.admonition {
+  border-radius: 0;
+}
+
+/* ===== 页脚 ===== */
+.footer {
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+.footer__title {
+  font-family: var(--evo-latin);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.footer__link-item {
+  font-size: 14px;
+}
+.footer__copyright {
+  font-size: 13px;
+  color: #8D99AC;
+}
+
+/* ===== 分页导航 ===== */
+.pagination-nav {
+  border-top: 1px solid var(--ifm-color-emphasis-200);
+}
+.pagination-nav__sublabel {
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ifm-font-color-secondary);
+}
+
+/* ==================================================
+   首页：三平面布局
+   ================================================== */
+.evo-wrap {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 32px;
+}
+.evo-plane {
+  display: block;
+  width: 100%;
+}
+.evo-plane-k {
+  background: var(--evo-black);
+  color: #FFFFFF;
+}
+.evo-plane-w {
+  background: var(--evo-white);
+  color: #0A0B0D;
+}
+[data-theme='dark'] .evo-plane-w {
+  background: var(--evo-k2);
+  color: #FFFFFF;
+}
+.evo-plane-b {
+  background: var(--evo-blue);
+  color: #FFFFFF;
+}
+
+/* --- Hero（K 平面） --- */
+.evo-hero {
+  min-height: 560px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 96px 0;
+}
+.evo-hero-mark {
+  width: 104px;
+  height: 104px;
+  margin-bottom: 36px;
+}
+.evo-brand {
+  font-family: var(--evo-latin);
+  font-size: clamp(52px, 9.4vw, 132px);
+  font-weight: 700;
+  line-height: 1.04;
+  letter-spacing: 0.06em;
+  margin: 0 0 20px;
+  color: #FFFFFF;
+}
+.evo-tagline {
+  font-family: var(--evo-latin);
+  font-size: clamp(18px, 2.2vw, 26px);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--evo-blue-hi);
+  margin: 0 0 14px;
+}
+.evo-sub {
+  max-width: 640px;
+  font-size: 16px;
+  line-height: 1.75;
+  color: rgba(255, 255, 255, 0.68);
+  margin: 0 0 44px;
+}
+.evo-ctas {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.evo-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 26px;
+  font-family: var(--evo-sans);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-decoration: none !important;
+  transition: background-color 0.18s var(--evo-ease), border-color 0.18s var(--evo-ease), color 0.18s var(--evo-ease);
+}
+.evo-cta-solid {
+  background: var(--evo-blue);
+  border: 1px solid var(--evo-blue);
+  color: #FFFFFF;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 15px) 100%, 0 100%);
+  padding-right: 40px;
+}
+.evo-cta-solid:hover {
+  background: #3D6BD6;
+  border-color: #3D6BD6;
+  color: #FFFFFF;
+}
+.evo-cta-ghost {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  color: #FFFFFF;
+}
+.evo-cta-ghost:hover {
+  border-color: var(--evo-blue-hi);
+  color: var(--evo-blue-hi);
+}
+.evo-cta-invert {
+  background: #FFFFFF;
+  border: 1px solid #FFFFFF;
+  color: var(--evo-blue);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 15px) 100%, 0 100%);
+  padding-right: 40px;
+}
+.evo-cta-invert:hover {
+  background: var(--evo-w2);
+  color: var(--evo-blue);
+}
+
+/* --- 产品卡片（W 平面） --- */
+.evo-section-head {
+  padding: 88px 0 0;
+}
+.evo-section-head h2 {
+  font-size: clamp(30px, 3.6vw, 44px);
+  line-height: 1.25;
+  margin: 0 0 10px;
+}
+.evo-section-head p {
+  color: var(--ifm-font-color-secondary);
+  margin: 0;
+}
+[data-theme='dark'] .evo-plane-w .evo-section-head p {
+  color: #A8B3C4;
+}
+.evo-cards {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 28px;
+  padding-top: 44px;
+  padding-bottom: 110px;
+}
+@media (max-width: 860px) {
+  .evo-cards {
+    grid-template-columns: 1fr;
+  }
+}
+.evo-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 36px 34px 40px;
+  background: var(--ifm-background-surface-color);
+  border: 1px solid var(--ifm-color-emphasis-200);
+  border-left: 3px solid var(--evo-blue);
+  text-decoration: none !important;
+  color: inherit;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 26px), calc(100% - 15px) 100%, 0 100%);
+  transition: background-color 0.18s var(--evo-ease), border-color 0.18s var(--evo-ease);
+}
+.evo-card:hover {
+  background: var(--ifm-color-emphasis-100);
+  border-color: var(--ifm-color-emphasis-300);
+  border-left-color: var(--evo-blue-hi);
+}
+.evo-card-kicker {
+  font-family: var(--evo-latin);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--ifm-color-primary);
+  text-transform: uppercase;
+}
+.evo-card h2 {
+  font-size: 30px;
+  margin: 0;
+}
+.evo-card p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.75;
+  color: var(--ifm-font-color-secondary);
+  flex: 1;
+}
+[data-theme='dark'] .evo-plane-w .evo-card p {
+  color: #A8B3C4;
+}
+.evo-card-go {
+  font-family: var(--evo-latin);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--ifm-color-primary);
+}
+
+/* --- 教程带（B 平面） --- */
+.evo-band {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 32px;
+  padding-top: 72px;
+  padding-bottom: 72px;
+  flex-wrap: wrap;
+}
+.evo-band h2 {
+  font-size: clamp(26px, 3vw, 36px);
+  margin: 0 0 8px;
+  color: #FFFFFF;
+}
+.evo-band p {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+/* ===== 减少动效 ===== */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .evo-cta,
+  .evo-card,
+  .button {
+    transition: none;
+  }
+}
+
+/* ===== 滚动条 ===== */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: #14171D;
+}
+::-webkit-scrollbar-thumb {
+  background: #6D7A91;
+}
+[data-theme='light'] ::-webkit-scrollbar-track {
+  background: #E6E9EF;
 }

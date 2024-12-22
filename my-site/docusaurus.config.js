@@ -10,9 +10,9 @@ import {themes as prismThemes} from 'prism-react-renderer';
 
 /** @type {import('@docusaurus/types').Config} */
 const config = {
-  title: 'My Site',
-  tagline: 'Dinosaurs are cool',
-  favicon: 'img/favicon.ico',
+  title: 'EVO Docs',
+  tagline: 'EVO 战绩记录器 × ApexNexus 社区赛 · 文档中心',
+  favicon: 'img/evo-logo.png',
 
   // Future flags, see https://docusaurus.io/docs/api/docusaurus-config#future
   future: {
@@ -69,17 +69,19 @@ const config = {
         respectPrefersColorScheme: true,
       },
       navbar: {
-        title: 'My Site',
+        title: 'EVO DOCS',
         logo: {
-          alt: 'My Site Logo',
-          src: 'img/logo.svg',
+          alt: 'EVO Logo',
+          src: 'img/evo-logo.svg',
         },
         items: [
+          {to: '/docs/evo/overview', label: 'EVO 程序', position: 'left'},
+          {to: '/docs/apexnexus/overview', label: 'ApexNexus', position: 'left'},
           {
             type: 'docSidebar',
             sidebarId: 'tutorialSidebar',
             position: 'left',
-            label: 'Tutorial',
+            label: '教程',
           },
           {
             type: 'localeDropdown',
@@ -91,16 +93,15 @@ const config = {
         style: 'dark',
         links: [
           {
-            title: 'Docs',
+            title: '文档',
             items: [
-              {
-                label: 'Tutorial',
-                to: '/docs/intro',
-              },
+              {label: 'EVO 战绩记录器', to: '/docs/evo/overview'},
+              {label: 'ApexNexus 社区赛', to: '/docs/apexnexus/overview'},
+              {label: '站点教程', to: '/docs/intro'},
             ],
           },
         ],
-        copyright: `Copyright © ${new Date().getFullYear()} My Project, Inc. Built with Docusaurus.`,
+        copyright: `Copyright © ${new Date().getFullYear()} EVO · Built with Docusaurus.`,
       },
       prism: {
         theme: prismThemes.github,
