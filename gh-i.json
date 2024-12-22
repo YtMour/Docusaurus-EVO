@@ -1,0 +1,121 @@
+[
+  {
+    "url": "https://api.github.com/repos/meta/docusaurus/issues/13356",
+    "repository_url": "https://api.github.com/repos/meta/docusaurus",
+    "labels_url": "https://api.github.com/repos/meta/docusaurus/issues/13356/labels{/name}",
+    "comments_url": "https://api.github.com/repos/meta/docusaurus/issues/13356/comments",
+    "events_url": "https://api.github.com/repos/meta/docusaurus/issues/13356/events",
+    "html_url": "https://github.com/meta/docusaurus/pull/13356",
+    "id": 7160938647,
+    "node_id": "PR_kwDOBag6qc8AAAABYwHaEQ",
+    "number": 13356,
+    "title": "fix(theme-search-algolia): drop the custom Ask AI validation error message",
+    "user": {
+      "login": "slorber",
+      "id": 749374,
+      "node_id": "MDQ6VXNlcjc0OTM3NA==",
+      "avatar_url": "https://avatars.githubusercontent.com/u/749374?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/slorber",
+      "html_url": "https://github.com/slorber",
+      "followers_url": "https://api.github.com/users/slorber/followers",
+      "following_url": "https://api.github.com/users/slorber/following{/other_user}",
+      "gists_url": "https://api.github.com/users/slorber/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/slorber/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/slorber/subscriptions",
+      "organizations_url": "https://api.github.com/users/slorber/orgs",
+      "repos_url": "https://api.github.com/users/slorber/repos",
+      "events_url": "https://api.github.com/users/slorber/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/slorber/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "labels": [
+      {
+        "id": 630651545,
+        "node_id": "MDU6TGFiZWw2MzA2NTE1NDU=",
+        "url": "https://api.github.com/repos/meta/docusaurus/labels/CLA%20Signed",
+        "name": "CLA Signed",
+        "color": "009900",
+        "default": false,
+        "description": "Signed Facebook CLA",
+        "archived_at": null,
+        "archived_by": null
+      },
+      {
+        "id": 1665719828,
+        "node_id": "MDU6TGFiZWwxNjY1NzE5ODI4",
+        "url": "https://api.github.com/repos/meta/docusaurus/labels/pr:%20bug%20fix",
+        "name": "pr: bug fix",
+        "color": "8e9ff2",
+        "default": false,
+        "description": "This PR fixes a bug in a past release.",
+        "archived_at": null,
+        "archived_by": null
+      }
+    ],
+    "state": "closed",
+    "locked": false,
+    "assignees": [
+
+    ],
+    "milestone": null,
+    "comments": 5,
+    "created_at": "2026-12-21T16:18:01Z",
+    "updated_at": "2026-12-21T16:26:07Z",
+    "closed_at": "2026-12-21T16:20:27Z",
+    "assignee": null,
+    "author_association": "COLLABORATOR",
+    "issue_field_values": [
+
+    ],
+    "type": null,
+    "active_lock_reason": null,
+    "draft": false,
+    "pull_request": {
+      "url": "https://api.github.com/repos/meta/docusaurus/pulls/13356",
+      "html_url": "https://github.com/meta/docusaurus/pull/13356",
+      "diff_url": "https://github.com/meta/docusaurus/pull/13356.diff",
+      "patch_url": "https://github.com/meta/docusaurus/pull/13356.patch",
+      "merged_at": "2026-12-21T16:20:27Z"
+    },
+    "body": "## Motivation\n\nPreliminary PR of https://github.com/meta/docusaurus/pull/13279 (DocSearch v5 upgrade), to remove this change from its diff.\n\n`AskAiSchema` sets a custom Joi message for `alternatives.types`. The nested `Joi.alternatives()` of the schema inherit it, so an invalid nested option reports that `askAi` itself has the wrong shape, without naming the invalid option.\n\n```ts\nalgolia: {\n  appId: 'app',\n  apiKey: 'key',\n  indices: ['search'],\n  askAi: {\n    assistantId: 'a',\n    searchParameters: {facetFilters: [42]},\n  },\n},\n```\n\nThis PR removes the custom message. Joi's default messages name the invalid option:\n\n| `askAi` | Before | After |\n| --- | --- | --- |\n| `{assistantId: 'a', searchParameters: {facetFilters: [42]}}` | `askAi must be either a string (assistantId) or an object with indexName, apiKey, appId, and assistantId` | `\"algolia.askAi.searchParameters.facetFilters[0]\" must be one of [string, array]` |\n| `42` | `askAi must be either a string (assistantId) or an object with indexName, apiKey, appId, and assistantId` | `\"algolia.askAi\" must be one of [string, object]` |\n| `{assistantId: 'a', foo: 1}` | `\"algolia.askAi.foo\" is not allowed` | `\"algolia.askAi.foo\" is not allowed` |\n\n### Comparison with the larger PR\n\nThe hunks come from commit [0a4569a79d](https://github.com/meta/docusaurus/pull/13279/commits/0a4569a79df98a9feaca974664b3ecb77f668861) of https://github.com/meta/docusaurus/pull/13279:\n\n- `validateThemeConfig.ts`: **same**. The schema ends with `.optional();` in both. Only the removed message text differs (`assistantId` here, `agentId` there).\n- `rejects invalid type` test: **same** snapshot.\n- `rejects invalid facet filters` test: **adapted**. This test doesn't exist on `main`: the larger PR adds it, then updates its expectation. Here it is added at the same place, with the Ask AI config shape of `main` (`assistantId`, `searchParameters` not keyed by index name), so the error path has no index name.\n- **Left out**: the migration errors for `assistantId` and `indexName` of that commit. They depend on the breaking change of the larger PR.\n\n## Test Plan\n\nUnit tests, with the full errors as inline snapshots.\n\nAlso reproduced end to end, before and after: building the website with `searchParameters: {facetFilters: [42]}` added to its `askAi` config fails with the errors above.\n\n### Test links\n\nDeploy preview: https://deploy-preview-13356--docusaurus-2.netlify.app/\n\nNo page to check: this only changes a config validation error.\n\n## Related issues/PRs\n\n- Preliminary PR of https://github.com/meta/docusaurus/pull/13279\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai -->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n  * Improved validation feedback for invalid Ask AI settings, including clearer errors for unsupported value types and non-string facet filters.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->",
+    "closed_by": {
+      "login": "slorber",
+      "id": 749374,
+      "node_id": "MDQ6VXNlcjc0OTM3NA==",
+      "avatar_url": "https://avatars.githubusercontent.com/u/749374?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/slorber",
+      "html_url": "https://github.com/slorber",
+      "followers_url": "https://api.github.com/users/slorber/followers",
+      "following_url": "https://api.github.com/users/slorber/following{/other_user}",
+      "gists_url": "https://api.github.com/users/slorber/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/slorber/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/slorber/subscriptions",
+      "organizations_url": "https://api.github.com/users/slorber/orgs",
+      "repos_url": "https://api.github.com/users/slorber/repos",
+      "events_url": "https://api.github.com/users/slorber/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/slorber/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "reactions": {
+      "url": "https://api.github.com/repos/meta/docusaurus/issues/13356/reactions",
+      "total_count": 0,
+      "+1": 0,
+      "-1": 0,
+      "laugh": 0,
+      "hooray": 0,
+      "confused": 0,
+      "heart": 0,
+      "rocket": 0,
+      "eyes": 0
+    },
+    "timeline_url": "https://api.github.com/repos/meta/docusaurus/issues/13356/timeline",
+    "performed_via_github_app": null,
+    "state_reason": null
+  }
+]

@@ -1,9 +1,9 @@
 {
   "label": "常见问题",
   "key": "evo-cup-faq",
-  "position": 4,
+  "position": 3,
   "link": {
     "type": "generated-index",
-    "description": "玩家与组织者的症状自查"
+    "description": "玩家按症状自查"
   }
 }

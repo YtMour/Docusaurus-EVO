@@ -68,7 +68,7 @@ export default function Home() {
                 <h2>EVO CUP 社区</h2>
                 <p>
                   EVO 社区赛一体化平台：赛事创建与报名模式、战队与选手名单管理、比赛积分与
-                  ELO 结算、段位与传奇数据统计、数据看板与档案，以及角色权限分明的管理后台。
+                  ELO 结算、段位与传奇数据统计、数据看板与个人档案。
                 </p>
                 <span className="evo-card-go">进入文档 →</span>
               </a>
