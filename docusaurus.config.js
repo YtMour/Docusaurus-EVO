@@ -28,18 +28,18 @@ const config = {
 
   onBrokenLinks: 'throw',
 
-  // Internationalization: English (default) + Simplified Chinese
+  // Internationalization: 简体中文默认（根路径 /），English 挂 /en/ 前缀
   i18n: {
-    defaultLocale: 'en',
-    locales: ['en', 'zh-Hans'],
+    defaultLocale: 'zh-Hans',
+    locales: ['zh-Hans', 'en'],
     localeConfigs: {
-      en: {
-        label: 'English',
-        htmlLang: 'en-US',
-      },
       'zh-Hans': {
         label: '简体中文',
         htmlLang: 'zh-CN',
+      },
+      en: {
+        label: 'English',
+        htmlLang: 'en-US',
       },
     },
   },
@@ -67,7 +67,8 @@ const config = {
       // Replace with your project's social card
       image: 'img/docusaurus-social-card.jpg',
       colorMode: {
-        respectPrefersColorScheme: true,
+        defaultMode: 'dark',
+        respectPrefersColorScheme: false,
       },
       navbar: {
         title: 'EVO DOCS',
