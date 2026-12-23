@@ -107,6 +107,8 @@ docker compose up -d --build    # 一条命令：镜像内 npm ci + build → ng
 
 **加新文档的铁律**：`docs/evo*/...` 写完，`i18n/zh-Hans/.../current/` 镜像同步放一份同路径文件，两边目录结构必须一一对应，缺一边就是单边 404。i18n 镜像目录**平铺 contentPath 的内容**（docs/ 的内容直接放 current/ 下，src/pages 的内容直接放 docusaurus-plugin-content-pages/ 下），不要多套一层。
 
+> **文档树语言现状**：24 个 mdx 目前 `docs/` 源与 `i18n/zh-Hans` 镜像**都是中文**——英文文档尚未翻译，`/en/docs/**` 渲染的是同一批中文正文（框架/首页/footer 已英文，正文待翻）。翻译时把 `docs/` 树换成英文即可，结构不用动。
+
 ## 配置要点
 
 - **i18n**：`defaultLocale: 'zh-Hans'`，zh 无前缀挂根路径；`/zh-Hans/*` → `/*` 的 301 在 nginx（注意捕获组自带前导斜杠，rewrite 目标写 `/$1` 会拼成 `//docs` 被当 protocol-relative host）
