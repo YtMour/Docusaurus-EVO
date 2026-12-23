@@ -114,12 +114,6 @@ docker compose up -d --build    # 一条命令：镜像内 npm ci + build → ng
 - **首页标题**：`src/pages/index.js` 的 `<Layout>` 不传 `title`，统一用 config 的 `EVO Docs`
 - **nginx**：`absolute_redirect off`（端口映射后目录重定向不丢 host:port）+ clean URL try_files
 
-## 提交约定
-
-- 每个 commit 带 trailer：`Co-Authored-By: 沐星 <92254553+YtMour@users.noreply.github.com>`
-- 提交邮箱用 noreply（`197871772+YtMuxiao@users.noreply.github.com`），避开 GitHub 的 GH007 邮箱隐私拦截
-- 诊断产物（`shots/`、`.shots/`）已 gitignore——CDP 无头浏览器 profile 会带 Chromium 内置 key，进过 git 历史会触发 secret scanning 告警
-
 ## 端口一览
 
 | 端口 | 服务 |
