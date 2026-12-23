@@ -4,10 +4,7 @@
 
 **EVO 战绩记录器 × EVO CUP 社区 · 文档中心**
 
-[![Docusaurus](https://img.shields.io/badge/Docusaurus-3.10-2ecc71)](https://docusaurus.io)
-[![Node](https://img.shields.io/badge/Node-%E2%89%A520-43853d)](https://nodejs.org)
-[![Docker](https://img.shields.io/badge/Docker%20Compose-就绪-2496ed)](docker-compose.yml)
-[![i18n](https://img.shields.io/badge/i18n-zh--Hans%20%2F%20en-f0b4c8)](#国际化约定)
+[![Docusaurus](https://img.shields.io/badge/Docusaurus-3.10-2ecc71)](https://docusaurus.io) [![Node](https://img.shields.io/badge/Node-%E2%89%A520-43853d)](https://nodejs.org) [![Docker](https://img.shields.io/badge/Docker%20Compose-就绪-2496ed)](docker-compose.yml) [![i18n](https://img.shields.io/badge/i18n-zh--Hans%20%2F%20en-f0b4c8)](#国际化约定)
 
 简体中文默认（根路径 `/`）· English 挂 `/en/` 前缀 · 默认暗色模式
 
